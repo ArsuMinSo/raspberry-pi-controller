@@ -1,5 +1,6 @@
 import os
 import socket
+from datetime import datetime, timedelta, timezone
 
 import paramiko
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,13 +9,13 @@ from sqlalchemy.orm import Session
 from backend.auth import Actor, record_event, require_role
 from backend.config import effective_ssh_settings
 from backend.database import get_db
-from backend.models import Pi
+from backend.models import HealthSample, Pi
 from backend.schemas import (
     BulkPiCreateItemResult, BulkPiCreateRequest, BulkPiCreateResponse,
     DeployKeyRequest, DeployKeyResponse, DeployKeyResult,
-    PiCreateRequest, PiDetail, PiSummary, PiUpdateRequest,
+    PiCreateRequest, PiDetail, PiHistoryPoint, PiHistoryResponse, PiSummary, PiUpdateRequest,
 )
-from backend.utils.helpers import paginate, validate_position
+from backend.utils.helpers import HISTORY_RANGE_SECONDS, paginate, validate_position
 
 router = APIRouter()
 
@@ -85,6 +86,31 @@ def get_pi_status(position: str, db: Session = Depends(get_db)):
     if not pi:
         raise HTTPException(status_code=404, detail=f"Pi at position {position} not found")
     return _pi_to_detail(pi)
+
+
+@router.get("/{position}/history", response_model=PiHistoryResponse, dependencies=[Depends(require_role("viewer"))])
+def pi_history(position: str, range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Session = Depends(get_db)):
+    try:
+        pos = validate_position(position)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    pi = db.query(Pi).filter(Pi.position == pos).first()
+    if not pi:
+        raise HTTPException(status_code=404, detail=f"Pi at position {position} not found")
+
+    since = datetime.now(timezone.utc) - timedelta(seconds=HISTORY_RANGE_SECONDS[range])
+    rows = (
+        db.query(HealthSample)
+        .filter(HealthSample.pi_rid == pi.rid, HealthSample.timestamp >= since)
+        .order_by(HealthSample.timestamp)
+        .all()
+    )
+    points = [
+        PiHistoryPoint(timestamp=r.timestamp, cpu_1m=r.cpu_1m, mem_percent=r.mem_percent,
+                       temp_c=r.temp_c, uptime_s=r.uptime_s)
+        for r in rows
+    ]
+    return PiHistoryResponse(range=range, points=points)
 
 
 @router.post("", response_model=PiDetail, status_code=201)

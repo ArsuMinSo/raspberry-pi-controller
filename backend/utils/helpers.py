@@ -6,6 +6,10 @@ _MAC_RE = re.compile(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
 _POS_RE = re.compile(r"^(\d{2}-\d{3}|\d{1,10})$")
 _PI_VERSION_RE = re.compile(r"raspberry pi (\d+)", re.IGNORECASE)
 
+# Shared by GET /fleet/history and GET /pi/{position}/history.
+HISTORY_RANGE_SECONDS: dict[str, int] = {"24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400}
+HISTORY_BUCKET_SECONDS: dict[str, int] = {"24h": 3600, "7d": 6 * 3600, "30d": 86400}
+
 
 def normalise_mac(mac: str) -> str:
     m = mac.lower().strip()

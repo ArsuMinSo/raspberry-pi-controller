@@ -507,8 +507,10 @@ finishes (`done`/`total`), `finished: true` at the end. Jobs cut off by a backen
 | `POST` | `/pi/reboot` | Reboot selected Pis (background; see `pi_commands.reboot`) | operator |
 | `POST` | `/diagnostics` | Throttling/under-voltage flags + root disk usage per Pi (background) | operator |
 | `GET` | `/fleet/summary?stale_hours=24` | Counts, stale / never-seen Pis, top 5 by temp / CPU / RAM (DB only) | viewer |
+| `GET` | `/fleet/history?range=24h\|7d\|30d` | Bucketed avg CPU/RAM/temp + online count, from `health_samples` | viewer |
 | `GET` | `/pi/list` | List Pis (status/tags/version filter, paginated) | viewer |
 | `GET` | `/pi/{position}/status` | Single Pi detail | viewer |
+| `GET` | `/pi/{position}/history?range=24h\|7d\|30d` | Raw CPU/RAM/temp/uptime samples for one Pi | viewer |
 | `POST` | `/pi` | Create Pi | admin |
 | `PATCH` | `/pi/{position}` | Update Pi fields | admin |
 | `DELETE` | `/pi/{position}` | Delete Pi | admin |

@@ -1,5 +1,5 @@
 """Fleet actions (reboot, diagnostics) and the fleet summary."""
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func
@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session
 from backend.auth import Actor, require_role
 from backend.config import get_settings
 from backend.database import get_db
-from backend.models import ActionLog, Pi
-from backend.schemas import ActionQueued, FleetPiValue, FleetSummary, PiSelection
+from backend.models import ActionLog, HealthSample, Pi
+from backend.schemas import ActionQueued, FleetHistoryPoint, FleetHistoryResponse, FleetPiValue, FleetSummary, PiSelection
 from backend.services import diagnostics
 from backend.services.actions import start_ssh_action
+from backend.utils.helpers import HISTORY_BUCKET_SECONDS, HISTORY_RANGE_SECONDS
 
 router = APIRouter()
 
@@ -80,3 +81,34 @@ def fleet_summary(stale_hours: int = Query(24, ge=1, le=24 * 365), db: Session =
         highest_mem=top(Pi.mem_percent),
         last_health_check_at=last_health,
     )
+
+
+@router.get("/fleet/history", response_model=FleetHistoryResponse, dependencies=[Depends(require_role("viewer"))])
+def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Session = Depends(get_db)):
+    """Bucketed avg CPU/RAM/temp + online count from health_samples, for the dashboard graphs."""
+    since = datetime.now(timezone.utc) - timedelta(seconds=HISTORY_RANGE_SECONDS[range])
+    bucket_s = HISTORY_BUCKET_SECONDS[range]
+    bucket = func.to_timestamp(func.floor(func.extract("epoch", HealthSample.timestamp) / bucket_s) * bucket_s)
+
+    rows = (
+        db.query(
+            bucket.label("bucket"),
+            func.avg(HealthSample.cpu_1m),
+            func.avg(HealthSample.mem_percent),
+            func.avg(HealthSample.temp_c),
+            func.count(HealthSample.cpu_1m),
+            func.count(HealthSample.id),
+        )
+        .filter(HealthSample.timestamp >= since)
+        .group_by("bucket")
+        .order_by("bucket")
+        .all()
+    )
+    points = [
+        FleetHistoryPoint(
+            timestamp=ts, avg_cpu_1m=avg_cpu, avg_mem_percent=avg_mem, avg_temp_c=avg_temp,
+            online=online, total=total,
+        )
+        for ts, avg_cpu, avg_mem, avg_temp, online, total in rows
+    ]
+    return FleetHistoryResponse(range=range, points=points)

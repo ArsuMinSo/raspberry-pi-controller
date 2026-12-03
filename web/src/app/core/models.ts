@@ -138,6 +138,35 @@ export interface AuditEvent {
   ip: string | null;
 }
 
+export type HistoryRange = '24h' | '7d' | '30d';
+
+export interface FleetHistoryPoint {
+  timestamp: string;
+  avg_cpu_1m: number | null;
+  avg_mem_percent: number | null;
+  avg_temp_c: number | null;
+  online: number;
+  total: number;
+}
+
+export interface FleetHistoryResponse {
+  range: HistoryRange;
+  points: FleetHistoryPoint[];
+}
+
+export interface PiHistoryPoint {
+  timestamp: string;
+  cpu_1m: number | null;
+  mem_percent: number | null;
+  temp_c: number | null;
+  uptime_s: number | null;
+}
+
+export interface PiHistoryResponse {
+  range: HistoryRange;
+  points: PiHistoryPoint[];
+}
+
 // ── Fleet ────────────────────────────────────────────────────────────────────
 
 export interface FleetPiValue {

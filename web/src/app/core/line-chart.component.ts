@@ -1,0 +1,220 @@
+import { Component, computed, input, signal } from '@angular/core';
+
+export interface ChartSeries {
+  name: string;
+  color: string;
+  values: (number | null)[];
+}
+
+const PAD_LEFT = 44;
+const PAD_RIGHT = 12;
+const PAD_TOP = 12;
+const PAD_BOTTOM = 24;
+const VIEW_W = 640;
+const Y_STEPS = 4;
+
+/** Small multiples line chart (shared x-axis, 1-2 series) with crosshair hover. No dual axis —
+ * series passed in must already share one y-scale (same unit/range). */
+@Component({
+  selector: 'app-line-chart',
+  template: `
+    <div class="chart-root" (pointerleave)="onLeave()">
+      <svg
+        [attr.viewBox]="'0 0 ' + viewW + ' ' + viewH()"
+        preserveAspectRatio="none"
+        [style.height.px]="height()"
+        (pointermove)="onMove($event, svgEl)"
+        #svgEl
+      >
+        <!-- gridlines -->
+        @for (t of yTicks(); track t) {
+          <line class="grid" [attr.x1]="plot().left" [attr.x2]="plot().right"
+                [attr.y1]="plot().yAt(t)" [attr.y2]="plot().yAt(t)"></line>
+          <text class="tick y-tick" [attr.x]="plot().left - 6" [attr.y]="plot().yAt(t)">{{ valueFormat()(t) }}</text>
+        }
+        <line class="axis" [attr.x1]="plot().left" [attr.x2]="plot().right"
+              [attr.y1]="plot().bottom" [attr.y2]="plot().bottom"></line>
+
+        @for (i of xTickIdxs(); track i) {
+          <text class="tick x-tick" [attr.x]="plot().xAt(i)" [attr.y]="plot().bottom + 16">{{ xFormat()(x()[i]) }}</text>
+        }
+
+        @for (p of paths(); track p.series.name) {
+          <path class="line" [attr.d]="p.d" [attr.stroke]="p.series.color"></path>
+          @if (lastPoint(p.series); as lp) {
+            <circle class="end-dot" [attr.cx]="lp.x" [attr.cy]="lp.y" [attr.fill]="p.series.color"></circle>
+          }
+        }
+
+        @if (hoverIndex() !== null) {
+          <line class="crosshair" [attr.x1]="tooltipX()" [attr.x2]="tooltipX()"
+                [attr.y1]="plot().top" [attr.y2]="plot().bottom"></line>
+          @for (s of series(); track s.name) {
+            @if (valueAt(s, hoverIndex()!); as v) {
+              <circle class="hover-dot" [attr.cx]="tooltipX()" [attr.cy]="plot().yAt(v.y)" [attr.fill]="s.color"></circle>
+            }
+          }
+        }
+      </svg>
+
+      @if (hoverIndex() !== null) {
+        <div class="tooltip" [style.left]="(tooltipX() / viewW * 100) + '%'">
+          <div class="tooltip-date">{{ xFormat()(x()[hoverIndex()!]) }}</div>
+          @for (s of series(); track s.name) {
+            <div class="tooltip-row">
+              <span class="tooltip-key" [style.background]="s.color"></span>
+              <span class="tooltip-name">{{ s.name }}</span>
+              <span class="tooltip-value">{{ fmt(s.values[hoverIndex()!]) }}</span>
+            </div>
+          }
+        </div>
+      }
+    </div>
+
+    @if (series().length > 1) {
+      <ul class="legend">
+        @for (s of series(); track s.name) {
+          <li><span class="swatch" [style.background]="s.color"></span>{{ s.name }}</li>
+        }
+      </ul>
+    }
+  `,
+  styles: [`
+    .chart-root { position: relative; width: 100%; }
+    svg { width: 100%; display: block; touch-action: none; }
+    .grid { stroke: var(--ion-color-step-150, #333); stroke-width: 1; }
+    .axis { stroke: var(--ion-color-step-250, #4d4d4d); stroke-width: 1; }
+    .tick { fill: var(--ion-color-medium, #92949c); font-size: 10px; }
+    .y-tick { text-anchor: end; dominant-baseline: middle; }
+    .x-tick { text-anchor: middle; }
+    .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .end-dot { r: 4; stroke: var(--ion-color-step-50, #1e1e24); stroke-width: 2; }
+    .crosshair { stroke: var(--ion-color-medium, #92949c); stroke-width: 1; opacity: 0.6; }
+    .hover-dot { r: 4; stroke: var(--ion-color-step-50, #1e1e24); stroke-width: 2; }
+    .tooltip {
+      position: absolute; top: 4px; transform: translateX(-50%);
+      background: var(--ion-color-step-100, #28282f); border: 1px solid var(--ion-color-step-250, #4d4d4d);
+      border-radius: 6px; padding: 6px 8px; font-size: 0.75rem; white-space: nowrap; pointer-events: none;
+      max-width: calc(100% - 8px);
+    }
+    .tooltip-date { color: var(--ion-color-medium, #92949c); margin-bottom: 2px; }
+    .tooltip-row { display: flex; align-items: center; gap: 6px; }
+    .tooltip-key { width: 10px; height: 2px; border-radius: 1px; display: inline-block; }
+    .tooltip-name { color: var(--ion-color-medium, #92949c); }
+    .tooltip-value { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 6px 0 0; margin: 0; font-size: 0.8rem; color: var(--ion-color-medium, #92949c); }
+    .legend li { display: flex; align-items: center; gap: 6px; }
+    .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  `],
+})
+export class LineChartComponent {
+  readonly x = input.required<number[]>();
+  readonly series = input.required<ChartSeries[]>();
+  readonly height = input(180);
+  readonly yMin = input(0);
+  readonly yMax = input<number | null>(null);
+  readonly valueFormat = input<(v: number) => string>((v) => v.toFixed(0));
+  readonly xFormat = input<(ms: number) => string>((ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+
+  readonly hoverIndex = signal<number | null>(null);
+  readonly viewW = VIEW_W;
+  readonly viewH = computed(() => this.height());
+
+  readonly domainMax = computed(() => {
+    const explicit = this.yMax();
+    if (explicit !== null) return explicit;
+    let max = 0;
+    for (const s of this.series()) for (const v of s.values) if (v !== null && v > max) max = v;
+    return max <= 0 ? 10 : max * 1.15;
+  });
+
+  readonly plot = computed(() => {
+    const w = this.viewW;
+    const h = this.viewH();
+    const left = PAD_LEFT;
+    const right = w - PAD_RIGHT;
+    const top = PAD_TOP;
+    const bottom = h - PAD_BOTTOM;
+    const xs = this.x();
+    const n = xs.length;
+    const xAt = (i: number) => (n <= 1 ? left : left + ((right - left) * i) / (n - 1));
+    const yMin = this.yMin();
+    const yMax = this.domainMax();
+    const yAt = (v: number) => bottom - ((v - yMin) / (yMax - yMin || 1)) * (bottom - top);
+    return { left, right, top, bottom, xAt, yAt };
+  });
+
+  readonly paths = computed(() => {
+    const { xAt, yAt } = this.plot();
+    return this.series().map((s) => {
+      const segments: string[] = [];
+      let current: string[] = [];
+      s.values.forEach((v, i) => {
+        if (v === null) {
+          if (current.length) { segments.push(current.join(' ')); current = []; }
+          return;
+        }
+        current.push(`${current.length ? 'L' : 'M'}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`);
+      });
+      if (current.length) segments.push(current.join(' '));
+      return { series: s, d: segments.join(' ') };
+    });
+  });
+
+  readonly yTicks = computed(() => {
+    const max = this.domainMax();
+    const min = this.yMin();
+    return Array.from({ length: Y_STEPS + 1 }, (_, i) => min + ((max - min) * i) / Y_STEPS);
+  });
+
+  readonly xTickIdxs = computed(() => {
+    const n = this.x().length;
+    if (n === 0) return [];
+    if (n <= 5) return Array.from({ length: n }, (_, i) => i);
+    return Array.from({ length: Y_STEPS + 1 }, (_, i) => Math.round(((n - 1) * i) / Y_STEPS));
+  });
+
+  lastPoint(s: ChartSeries): { x: number; y: number } | null {
+    const { xAt, yAt } = this.plot();
+    for (let i = s.values.length - 1; i >= 0; i--) {
+      const v = s.values[i];
+      if (v !== null) return { x: xAt(i), y: yAt(v) };
+    }
+    return null;
+  }
+
+  valueAt(s: ChartSeries, i: number): { y: number } | null {
+    const v = s.values[i];
+    return v === null ? null : { y: v };
+  }
+
+  fmt(v: number | null): string {
+    return v === null ? '—' : this.valueFormat()(v);
+  }
+
+  onMove(evt: PointerEvent, svg: Element): void {
+    const rect = svg.getBoundingClientRect();
+    if (rect.width === 0) return;
+    const relX = ((evt.clientX - rect.left) / rect.width) * this.viewW;
+    const { left, right, xAt } = this.plot();
+    const n = this.x().length;
+    if (n === 0) return;
+    const clamped = Math.max(left, Math.min(right, relX));
+    let best = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < n; i++) {
+      const d = Math.abs(xAt(i) - clamped);
+      if (d < bestDist) { bestDist = d; best = i; }
+    }
+    this.hoverIndex.set(best);
+  }
+
+  onLeave(): void {
+    this.hoverIndex.set(null);
+  }
+
+  tooltipX(): number {
+    const i = this.hoverIndex();
+    return i === null ? 0 : this.plot().xAt(i);
+  }
+}

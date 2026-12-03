@@ -4,9 +4,9 @@ import { Observable, map } from 'rxjs';
 
 import { API } from './auth.service';
 import {
-  AccessPointOut, ActionProgress, ActionQueued, AuditEvent, BleDeviceSeen, DiscoveryScanResult, FleetSummary,
-  FloorMapPiNode, FloorMapResponse, LogEntry, Me, PiDetail, PiSummary, Role, ScheduledTask, ScheduledTaskCreate,
-  ScheduledTaskUpdate, SessionInfo, Settings, SSHTestResult, User,
+  AccessPointOut, ActionProgress, ActionQueued, AuditEvent, BleDeviceSeen, DiscoveryScanResult, FleetHistoryResponse,
+  FleetSummary, FloorMapPiNode, FloorMapResponse, HistoryRange, LogEntry, Me, PiDetail, PiHistoryResponse, PiSummary,
+  Role, ScheduledTask, ScheduledTaskCreate, ScheduledTaskUpdate, SessionInfo, Settings, SSHTestResult, User,
 } from './models';
 
 type Params = Record<string, string | number | null | undefined>;
@@ -84,6 +84,14 @@ export class ApiService {
 
   fleetSummary(staleHours = 24): Observable<FleetSummary> {
     return this.http.get<FleetSummary>(`${API}/fleet/summary`, { params: params({ stale_hours: staleHours }) });
+  }
+
+  fleetHistory(range: HistoryRange): Observable<FleetHistoryResponse> {
+    return this.http.get<FleetHistoryResponse>(`${API}/fleet/history`, { params: params({ range }) });
+  }
+
+  piHistory(position: string, range: HistoryRange): Observable<PiHistoryResponse> {
+    return this.http.get<PiHistoryResponse>(`${API}/pi/${encodeURIComponent(position)}/history`, { params: params({ range }) });
   }
 
   action(id: number): Observable<ActionProgress> {

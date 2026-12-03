@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import {
   IonBadge, IonButton, IonButtons, IonCard, IonCardContent, IonCardHeader, IonCardTitle, IonContent, IonHeader,
-  IonIcon, IonMenuButton, IonSpinner, IonText, IonTitle, IonToolbar,
+  IonIcon, IonLabel, IonMenuButton, IonSegment, IonSegmentButton, IonSpinner, IonText, IonTitle, IonToolbar,
 } from '@ionic/angular';
 import { firstValueFrom, switchMap, timer } from 'rxjs';
 
@@ -11,11 +11,18 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { errorMessage } from '../core/errors';
 import { dateTime, pct, statusColor, temp } from '../core/format';
-import { FleetSummary, LogEntry, PiSummary, ScheduledTask } from '../core/models';
+import { ChartSeries, LineChartComponent } from '../core/line-chart.component';
+import { FleetHistoryResponse, FleetSummary, HistoryRange, LogEntry, PiSummary, ScheduledTask } from '../core/models';
 import { comparePositions } from '../core/sort';
 
 /** Background refresh so results of a health check (or anything else) show up without a manual click. */
 const AUTO_REFRESH_MS = 10_000;
+
+/** Dark-mode steps of the validated palette's categorical slots 1/2 and status-good. */
+const COLOR_CPU = '#338ced';
+const COLOR_RAM = '#e76624';
+const COLOR_TEMP = '#338ced';
+const COLOR_ONLINE = '#0aac23';
 
 @Component({
   selector: 'app-dashboard',
@@ -137,6 +144,57 @@ const AUTO_REFRESH_MS = 10_000;
                   <div class="bar-track"><div class="bar-fill" [style.width.%]="pctOf(c.value, 100)"></div></div>
                   <span class="bar-value">{{ pct(c.value) }}</span>
                 </div>
+              }
+            </ion-card-content>
+          </ion-card>
+        </div>
+
+        <!-- History graphs -->
+        <div class="section-head history-head">
+          <h3>History</h3>
+          <ion-segment [value]="range()" (ionChange)="setRange($any($event.detail.value))">
+            <ion-segment-button value="24h"><ion-label>24h</ion-label></ion-segment-button>
+            <ion-segment-button value="7d"><ion-label>7d</ion-label></ion-segment-button>
+            <ion-segment-button value="30d"><ion-label>30d</ion-label></ion-segment-button>
+          </ion-segment>
+        </div>
+        <div class="charts-row">
+          <ion-card>
+            <ion-card-header><ion-card-title>CPU &amp; RAM usage</ion-card-title></ion-card-header>
+            <ion-card-content>
+              @if (!history()) {
+                <p class="muted">Loading…</p>
+              } @else if (historyX().length === 0) {
+                <p class="muted">No health-check samples yet in this range.</p>
+              } @else {
+                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100"
+                                [valueFormat]="pctFormat" [xFormat]="xFormat()"></app-line-chart>
+              }
+            </ion-card-content>
+          </ion-card>
+          <ion-card>
+            <ion-card-header><ion-card-title>Temperature</ion-card-title></ion-card-header>
+            <ion-card-content>
+              @if (!history()) {
+                <p class="muted">Loading…</p>
+              } @else if (historyX().length === 0) {
+                <p class="muted">No health-check samples yet in this range.</p>
+              } @else {
+                <app-line-chart [x]="historyX()" [series]="tempSeries()"
+                                [valueFormat]="tempFormat" [xFormat]="xFormat()"></app-line-chart>
+              }
+            </ion-card-content>
+          </ion-card>
+          <ion-card>
+            <ion-card-header><ion-card-title>Online Pis</ion-card-title></ion-card-header>
+            <ion-card-content>
+              @if (!history()) {
+                <p class="muted">Loading…</p>
+              } @else if (historyX().length === 0) {
+                <p class="muted">No health-check samples yet in this range.</p>
+              } @else {
+                <app-line-chart [x]="historyX()" [series]="onlineSeries()" [yMax]="onlineYMax()"
+                                [valueFormat]="countFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
           </ion-card>
@@ -396,6 +454,13 @@ const AUTO_REFRESH_MS = 10_000;
     .top5-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 12px; }
     .top5-row ion-card { flex: 1 1 16rem; margin: 0; }
 
+    .section-head { display: flex; align-items: center; justify-content: space-between; }
+    .history-head { margin-top: 20px; }
+    .history-head h3 { margin: 0; }
+    .history-head ion-segment { max-width: 220px; }
+    .charts-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
+    .charts-row ion-card { flex: 1 1 18rem; margin: 0; }
+
     .bar-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
     .bar-row.clickable { cursor: pointer; }
     .bar-row.clickable:hover { opacity: 0.8; }
@@ -414,7 +479,8 @@ const AUTO_REFRESH_MS = 10_000;
   `],
   imports: [
     RouterLink, IonHeader, IonToolbar, IonButtons, IonMenuButton, IonTitle, IonButton, IonIcon, IonContent, IonText,
-    IonSpinner, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonBadge,
+    IonSpinner, IonCard, IonCardHeader, IonCardTitle, IonCardContent, IonBadge, IonSegment, IonSegmentButton,
+    IonLabel, LineChartComponent,
   ],
 })
 export class DashboardPage {
@@ -436,6 +502,36 @@ export class DashboardPage {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly reactorMode = signal(false);
+
+  readonly range = signal<HistoryRange>('24h');
+  readonly history = signal<FleetHistoryResponse | null>(null);
+  readonly pctFormat = (v: number) => `${v.toFixed(0)}%`;
+  readonly tempFormat = (v: number) => `${v.toFixed(0)}°`;
+  readonly countFormat = (v: number) => v.toFixed(0);
+
+  readonly historyX = computed(() => (this.history()?.points ?? []).map((p) => new Date(p.timestamp).getTime()));
+  readonly usageSeries = computed<ChartSeries[]>(() => {
+    const pts = this.history()?.points ?? [];
+    return [
+      { name: 'CPU', color: COLOR_CPU, values: pts.map((p) => p.avg_cpu_1m) },
+      { name: 'RAM', color: COLOR_RAM, values: pts.map((p) => p.avg_mem_percent) },
+    ];
+  });
+  readonly tempSeries = computed<ChartSeries[]>(() => {
+    const pts = this.history()?.points ?? [];
+    return [{ name: 'Temp', color: COLOR_TEMP, values: pts.map((p) => p.avg_temp_c) }];
+  });
+  readonly onlineSeries = computed<ChartSeries[]>(() => {
+    const pts = this.history()?.points ?? [];
+    return [{ name: 'Online', color: COLOR_ONLINE, values: pts.map((p) => p.online) }];
+  });
+  readonly onlineYMax = computed(() => Math.max(1, ...(this.history()?.points ?? []).map((p) => p.total)));
+
+  xFormat(): (ms: number) => string {
+    const r = this.range();
+    if (r === '24h') return (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return (ms) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
 
   readonly sortedPis = computed(() => [...this.pis()].sort((a, b) => comparePositions(a.position, b.position)));
   readonly enabledTaskCount = computed(() => this.tasks().filter((t) => t.enabled).length);
@@ -465,10 +561,25 @@ export class DashboardPage {
 
   constructor() {
     void this.load();
+    void this.loadHistory();
     // Auto-refresh in the background so results (e.g. a health check triggered elsewhere) show up without a manual click.
     timer(AUTO_REFRESH_MS, AUTO_REFRESH_MS)
       .pipe(switchMap(() => this.load()), takeUntilDestroyed(this.destroyRef))
       .subscribe();
+  }
+
+  setRange(r: HistoryRange): void {
+    if (r === this.range()) return;
+    this.range.set(r);
+    void this.loadHistory();
+  }
+
+  async loadHistory(): Promise<void> {
+    try {
+      this.history.set(await firstValueFrom(this.api.fleetHistory(this.range())));
+    } catch (err) {
+      this.error.set(errorMessage(err));
+    }
   }
 
   async load(): Promise<void> {

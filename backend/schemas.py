@@ -411,6 +411,33 @@ class FleetSummary(BaseModel):
     last_health_check_at: datetime | None
 
 
+class FleetHistoryPoint(BaseModel):
+    timestamp: datetime
+    avg_cpu_1m: float | None
+    avg_mem_percent: float | None
+    avg_temp_c: float | None
+    online: int    # Pis with a successful reading in this bucket
+    total: int     # Pis checked in this bucket (online + failed)
+
+
+class FleetHistoryResponse(BaseModel):
+    range: str
+    points: list[FleetHistoryPoint]
+
+
+class PiHistoryPoint(BaseModel):
+    timestamp: datetime
+    cpu_1m: float | None
+    mem_percent: float | None
+    temp_c: float | None
+    uptime_s: int | None
+
+
+class PiHistoryResponse(BaseModel):
+    range: str
+    points: list[PiHistoryPoint]
+
+
 # ─── Floor map (migration 008) ─────────────────────────────────────────────
 
 class AccessPointOut(BaseModel):

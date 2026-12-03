@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from backend.config import SSHSettings, effective_ssh_settings
 from backend.utils.helpers import extract_pi_version, is_valid_mac, load_private_key
-from backend.models import Pi
+from backend.models import HealthSample, Pi
 from backend.schemas import PiHealthResult
 from backend.services import audit_log as al
 from backend.services import jobs
@@ -240,6 +240,11 @@ def health_job(db, entry, ssh: SSHSettings) -> None:
 
         d = data_map[pi.position]
         results.append(d.result)
+        db.add(HealthSample(
+            pi_rid=pi.rid,
+            cpu_1m=d.result.cpu_1m, cpu_5m=d.result.cpu_5m, cpu_15m=d.result.cpu_15m,
+            mem_percent=d.result.mem_percent, temp_c=d.result.temp_c, uptime_s=d.result.uptime_s,
+        ))
 
         if d.result.error is None:
             pi.status = "reachable"
