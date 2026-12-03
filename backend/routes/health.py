@@ -17,9 +17,9 @@ router = APIRouter()
 def trigger_health(body: HealthTriggerRequest, actor: Actor = Depends(require_role("operator")),
                    db: Session = Depends(get_db)):
     if body.all:
-        pis = db.query(Pi).filter(Pi.status == "reachable").all()
+        pis = db.query(Pi).all()
         if not pis:
-            raise HTTPException(status_code=404, detail="No reachable Pis found")
+            raise HTTPException(status_code=404, detail="No Pis found")
     else:
         pis = db.query(Pi).filter(Pi.position.in_(body.pis)).all()
         found = {p.position for p in pis}

@@ -122,7 +122,7 @@ def _exec_health(task: ScheduledTask, db: Session, actor) -> int | None:
     pis = (
         db.query(Pi).filter(Pi.position.in_(task.pis)).all()
         if task.pis
-        else db.query(Pi).filter(Pi.status == "reachable").all()
+        else db.query(Pi).all()
     )
     if not pis:
         return None
