@@ -2,7 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func
+from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from backend.auth import Actor, require_role
@@ -90,14 +90,18 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
     bucket_s = HISTORY_BUCKET_SECONDS[range]
     bucket = func.to_timestamp(func.floor(func.extract("epoch", HealthSample.timestamp) / bucket_s) * bucket_s)
 
+    # Distinct Pi count, not row count — a bucket can hold several health checks for the
+    # same Pi (manual re-runs stacking on the daily cron), which would otherwise inflate
+    # "online" with every extra check instead of reflecting how many Pis actually answered.
+    online_pi = case((HealthSample.cpu_1m.isnot(None), HealthSample.pi_rid))
     rows = (
         db.query(
             bucket.label("bucket"),
             func.avg(HealthSample.cpu_1m),
             func.avg(HealthSample.mem_percent),
             func.avg(HealthSample.temp_c),
-            func.count(HealthSample.cpu_1m),
-            func.count(HealthSample.id),
+            func.count(func.distinct(online_pi)),
+            func.count(func.distinct(HealthSample.pi_rid)),
         )
         .filter(HealthSample.timestamp >= since)
         .group_by("bucket")
