@@ -50,7 +50,7 @@ def _parse_loadavg_pct(
 def _parse_mem_pct(raw: str) -> float | None:
     # raw is pre-computed % from awk on /proc/meminfo
     try:
-        return round(float((raw or "").strip()), 1)
+        return round(float((raw or "").strip().replace(",", ".")), 1)
     except ValueError:
         return None
 
@@ -157,7 +157,7 @@ def check_health(ip: str, position: str, settings: SSHSettings) -> HealthCheckDa
         loadavg_raw  = run("cat /proc/loadavg")
         ncores_raw   = run("nproc 2>/dev/null || grep -c ^processor /proc/cpuinfo")
         mem_pct_raw  = run(
-            "awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} "
+            "LC_NUMERIC=C awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} "
             "END{if(t>0) printf \"%.1f\", (t-a)/t*100}' /proc/meminfo"
         )
         temp_raw     = run("cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null")
