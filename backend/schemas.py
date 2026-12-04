@@ -423,12 +423,15 @@ class FleetHistoryPoint(BaseModel):
     avg_cpu_1m: float | None
     min_cpu_1m: float | None
     max_cpu_1m: float | None
+    med_cpu_1m: float | None
     avg_mem_percent: float | None
     min_mem_percent: float | None
     max_mem_percent: float | None
+    med_mem_percent: float | None
     avg_temp_c: float | None
     min_temp_c: float | None
     max_temp_c: float | None
+    med_temp_c: float | None
     online: int    # Pis with a successful reading in this bucket
     total: int     # Pis checked in this bucket (online + failed)
 
@@ -447,12 +450,15 @@ class PiHistoryPoint(BaseModel):
     avg_cpu_1m: float | None
     min_cpu_1m: float | None
     max_cpu_1m: float | None
+    med_cpu_1m: float | None
     avg_mem_percent: float | None
     min_mem_percent: float | None
     max_mem_percent: float | None
+    med_mem_percent: float | None
     avg_temp_c: float | None
     min_temp_c: float | None
     max_temp_c: float | None
+    med_temp_c: float | None
     avg_uptime_s: float | None
 
 

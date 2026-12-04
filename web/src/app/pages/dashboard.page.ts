@@ -538,14 +538,14 @@ export class DashboardPage {
     const pts = this.history()?.points;
     if (!pts?.length) return null;
     return [
-      { min: pts.map((p) => p.min_cpu_1m), max: pts.map((p) => p.max_cpu_1m) },
-      { min: pts.map((p) => p.min_mem_percent), max: pts.map((p) => p.max_mem_percent) },
+      { min: pts.map((p) => p.min_cpu_1m), max: pts.map((p) => p.max_cpu_1m), median: pts.map((p) => p.med_cpu_1m) },
+      { min: pts.map((p) => p.min_mem_percent), max: pts.map((p) => p.max_mem_percent), median: pts.map((p) => p.med_mem_percent) },
     ];
   });
   readonly tempBands = computed<(ChartBand | null)[] | null>(() => {
     const pts = this.history()?.points;
     if (!pts?.length) return null;
-    return [{ min: pts.map((p) => p.min_temp_c), max: pts.map((p) => p.max_temp_c) }];
+    return [{ min: pts.map((p) => p.min_temp_c), max: pts.map((p) => p.max_temp_c), median: pts.map((p) => p.med_temp_c) }];
   });
   readonly onlineStats = computed(() => {
     const h = this.history();

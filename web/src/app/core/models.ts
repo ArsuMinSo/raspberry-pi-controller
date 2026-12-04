@@ -152,12 +152,15 @@ export interface FleetHistoryPoint {
   avg_cpu_1m: number | null;
   min_cpu_1m: number | null;
   max_cpu_1m: number | null;
+  med_cpu_1m: number | null;
   avg_mem_percent: number | null;
   min_mem_percent: number | null;
   max_mem_percent: number | null;
+  med_mem_percent: number | null;
   avg_temp_c: number | null;
   min_temp_c: number | null;
   max_temp_c: number | null;
+  med_temp_c: number | null;
   online: number;
   total: number;
 }
@@ -176,12 +179,15 @@ export interface PiHistoryPoint {
   avg_cpu_1m: number | null;
   min_cpu_1m: number | null;
   max_cpu_1m: number | null;
+  med_cpu_1m: number | null;
   avg_mem_percent: number | null;
   min_mem_percent: number | null;
   max_mem_percent: number | null;
+  med_mem_percent: number | null;
   avg_temp_c: number | null;
   min_temp_c: number | null;
   max_temp_c: number | null;
+  med_temp_c: number | null;
   avg_uptime_s: number | null;
 }
 

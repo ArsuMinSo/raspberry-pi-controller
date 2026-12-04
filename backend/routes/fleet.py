@@ -97,12 +97,15 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
     # same Pi (manual re-runs stacking on the daily cron), which would otherwise inflate
     # "online" with every extra check instead of reflecting how many Pis actually answered.
     online_pi = case((HealthSample.cpu_1m.isnot(None), HealthSample.pi_rid))
+    med_cpu = func.percentile_cont(0.5).within_group(HealthSample.cpu_1m.asc())
+    med_mem = func.percentile_cont(0.5).within_group(HealthSample.mem_percent.asc())
+    med_temp = func.percentile_cont(0.5).within_group(HealthSample.temp_c.asc())
     rows = (
         db.query(
             bucket.label("bucket"),
-            func.avg(HealthSample.cpu_1m), func.min(HealthSample.cpu_1m), func.max(HealthSample.cpu_1m),
-            func.avg(HealthSample.mem_percent), func.min(HealthSample.mem_percent), func.max(HealthSample.mem_percent),
-            func.avg(HealthSample.temp_c), func.min(HealthSample.temp_c), func.max(HealthSample.temp_c),
+            func.avg(HealthSample.cpu_1m), func.min(HealthSample.cpu_1m), func.max(HealthSample.cpu_1m), med_cpu,
+            func.avg(HealthSample.mem_percent), func.min(HealthSample.mem_percent), func.max(HealthSample.mem_percent), med_mem,
+            func.avg(HealthSample.temp_c), func.min(HealthSample.temp_c), func.max(HealthSample.temp_c), med_temp,
             func.count(func.distinct(online_pi)),
             func.count(func.distinct(HealthSample.pi_rid)),
         )
@@ -114,12 +117,13 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
     points = [
         FleetHistoryPoint(
             timestamp=ts,
-            avg_cpu_1m=avg_cpu, min_cpu_1m=min_cpu, max_cpu_1m=max_cpu,
-            avg_mem_percent=avg_mem, min_mem_percent=min_mem, max_mem_percent=max_mem,
-            avg_temp_c=avg_temp, min_temp_c=min_temp, max_temp_c=max_temp,
+            avg_cpu_1m=avg_cpu, min_cpu_1m=min_cpu, max_cpu_1m=max_cpu, med_cpu_1m=med_cpu_v,
+            avg_mem_percent=avg_mem, min_mem_percent=min_mem, max_mem_percent=max_mem, med_mem_percent=med_mem_v,
+            avg_temp_c=avg_temp, min_temp_c=min_temp, max_temp_c=max_temp, med_temp_c=med_temp_v,
             online=online, total=total,
         )
-        for ts, avg_cpu, min_cpu, max_cpu, avg_mem, min_mem, max_mem, avg_temp, min_temp, max_temp, online, total in rows
+        for ts, avg_cpu, min_cpu, max_cpu, med_cpu_v, avg_mem, min_mem, max_mem, med_mem_v,
+            avg_temp, min_temp, max_temp, med_temp_v, online, total in rows
     ]
 
     # Stat tiles (min/max/avg/median): computed over the raw samples in range, not the

@@ -16,6 +16,7 @@ export interface ChartSeriesStats {
 export interface ChartBand {
   min: (number | null)[];
   max: (number | null)[];
+  median: (number | null)[];
 }
 
 const PAD_LEFT = 44;
@@ -79,11 +80,20 @@ const Y_STEPS = 4;
       @if (hoverIndex() !== null) {
         <div class="tooltip" [style.left]="(tooltipX() / viewW * 100) + '%'">
           <div class="tooltip-date">{{ xFormat()(x()[hoverIndex()!]) }}</div>
-          @for (s of series(); track s.name) {
-            <div class="tooltip-row">
-              <span class="tooltip-key" [style.background]="s.color"></span>
-              <span class="tooltip-name">{{ s.name }}</span>
-              <span class="tooltip-value">{{ fmt(s.values[hoverIndex()!]) }}</span>
+          @for (s of series(); track s.name; let i = $index) {
+            <div class="tooltip-series">
+              <div class="tooltip-row">
+                <span class="tooltip-key" [style.background]="s.color"></span>
+                <span class="tooltip-name">{{ s.name }}</span>
+                <span class="tooltip-value">{{ fmt(s.values[hoverIndex()!]) }}</span>
+              </div>
+              @if (bands()?.[i]; as b) {
+                <div class="tooltip-sub">
+                  min {{ fmtStat(b.min[hoverIndex()!]) }}
+                  &middot; med {{ fmtStat(b.median[hoverIndex()!]) }}
+                  &middot; max {{ fmtStat(b.max[hoverIndex()!]) }}
+                </div>
+              }
             </div>
           }
         </div>
@@ -138,10 +148,12 @@ const Y_STEPS = 4;
       max-width: calc(100% - 8px);
     }
     .tooltip-date { color: var(--ion-color-medium, #92949c); margin-bottom: 2px; }
+    .tooltip-series + .tooltip-series { margin-top: 4px; }
     .tooltip-row { display: flex; align-items: center; gap: 6px; }
     .tooltip-key { width: 10px; height: 2px; border-radius: 1px; display: inline-block; }
     .tooltip-name { color: var(--ion-color-medium, #92949c); }
     .tooltip-value { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .tooltip-sub { padding-left: 16px; color: var(--ion-color-medium, #92949c); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
     .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 6px 0 0; margin: 0; font-size: 0.8rem; color: var(--ion-color-medium, #92949c); }
     .legend li { display: flex; align-items: center; gap: 6px; }
     .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; vertical-align: middle; margin-right: 6px; }

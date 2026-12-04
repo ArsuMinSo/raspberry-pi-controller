@@ -104,12 +104,15 @@ def pi_history(position: str, range: str = Query("24h", pattern="^(24h|7d|30d)$"
 
     bucket_s = HISTORY_BUCKET_SECONDS[range]
     bucket = bucket_expr(HealthSample.timestamp, bucket_s)
+    med_cpu = func.percentile_cont(0.5).within_group(HealthSample.cpu_1m.asc())
+    med_mem = func.percentile_cont(0.5).within_group(HealthSample.mem_percent.asc())
+    med_temp = func.percentile_cont(0.5).within_group(HealthSample.temp_c.asc())
     rows = (
         base.with_entities(
             bucket.label("bucket"),
-            func.avg(HealthSample.cpu_1m), func.min(HealthSample.cpu_1m), func.max(HealthSample.cpu_1m),
-            func.avg(HealthSample.mem_percent), func.min(HealthSample.mem_percent), func.max(HealthSample.mem_percent),
-            func.avg(HealthSample.temp_c), func.min(HealthSample.temp_c), func.max(HealthSample.temp_c),
+            func.avg(HealthSample.cpu_1m), func.min(HealthSample.cpu_1m), func.max(HealthSample.cpu_1m), med_cpu,
+            func.avg(HealthSample.mem_percent), func.min(HealthSample.mem_percent), func.max(HealthSample.mem_percent), med_mem,
+            func.avg(HealthSample.temp_c), func.min(HealthSample.temp_c), func.max(HealthSample.temp_c), med_temp,
             func.avg(HealthSample.uptime_s),
         )
         .group_by("bucket")
@@ -119,12 +122,13 @@ def pi_history(position: str, range: str = Query("24h", pattern="^(24h|7d|30d)$"
     points = [
         PiHistoryPoint(
             timestamp=ts,
-            avg_cpu_1m=avg_cpu, min_cpu_1m=min_cpu, max_cpu_1m=max_cpu,
-            avg_mem_percent=avg_mem, min_mem_percent=min_mem, max_mem_percent=max_mem,
-            avg_temp_c=avg_temp, min_temp_c=min_temp, max_temp_c=max_temp,
+            avg_cpu_1m=avg_cpu, min_cpu_1m=min_cpu, max_cpu_1m=max_cpu, med_cpu_1m=med_cpu_v,
+            avg_mem_percent=avg_mem, min_mem_percent=min_mem, max_mem_percent=max_mem, med_mem_percent=med_mem_v,
+            avg_temp_c=avg_temp, min_temp_c=min_temp, max_temp_c=max_temp, med_temp_c=med_temp_v,
             avg_uptime_s=avg_uptime,
         )
-        for ts, avg_cpu, min_cpu, max_cpu, avg_mem, min_mem, max_mem, avg_temp, min_temp, max_temp, avg_uptime in rows
+        for ts, avg_cpu, min_cpu, max_cpu, med_cpu_v, avg_mem, min_mem, max_mem, med_mem_v,
+            avg_temp, min_temp, max_temp, med_temp_v, avg_uptime in rows
     ]
 
     cpu_stats = MetricStats(**metric_stats(base, HealthSample.cpu_1m))
