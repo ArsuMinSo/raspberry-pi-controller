@@ -14,7 +14,7 @@ import { AuthService } from '../core/auth.service';
 import { ColumnMenuComponent } from '../core/column-menu.component';
 import { errorMessage } from '../core/errors';
 import { dateTime, statusColor } from '../core/format';
-import { ChartSeries, LineChartComponent } from '../core/line-chart.component';
+import { ChartBand, ChartSeries, LineChartComponent } from '../core/line-chart.component';
 import { HistoryRange, LogEntry, PiDetail, PiHistoryResponse } from '../core/models';
 import { TableSort, compareDates, compareStrings } from '../core/table-sort';
 import { ColumnDef, TableColumns } from '../core/table-columns';
@@ -89,7 +89,7 @@ const COLUMNS: ColumnDef<Col>[] = [
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100" [stats]="usageStats()"
+                <app-line-chart [x]="historyX()" [series]="usageSeries()" [stats]="usageStats()" [bands]="usageBands()"
                                 [valueFormat]="pctFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -102,7 +102,7 @@ const COLUMNS: ColumnDef<Col>[] = [
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="tempSeries()" [stats]="tempStats()"
+                <app-line-chart [x]="historyX()" [series]="tempSeries()" [stats]="tempStats()" [bands]="tempBands()"
                                 [valueFormat]="tempFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -257,13 +257,13 @@ export class PiDetailPage implements OnInit {
   readonly usageSeries = computed<ChartSeries[]>(() => {
     const pts = this.history()?.points ?? [];
     return [
-      { name: 'CPU', color: COLOR_CPU, values: pts.map((p) => p.cpu_1m) },
-      { name: 'RAM', color: COLOR_RAM, values: pts.map((p) => p.mem_percent) },
+      { name: 'CPU', color: COLOR_CPU, values: pts.map((p) => p.avg_cpu_1m) },
+      { name: 'RAM', color: COLOR_RAM, values: pts.map((p) => p.avg_mem_percent) },
     ];
   });
   readonly tempSeries = computed<ChartSeries[]>(() => {
     const pts = this.history()?.points ?? [];
-    return [{ name: 'Temp', color: COLOR_TEMP, values: pts.map((p) => p.temp_c) }];
+    return [{ name: 'Temp', color: COLOR_TEMP, values: pts.map((p) => p.avg_temp_c) }];
   });
   readonly usageStats = computed(() => {
     const h = this.history();
@@ -272,6 +272,19 @@ export class PiDetailPage implements OnInit {
   readonly tempStats = computed(() => {
     const h = this.history();
     return h ? [h.temp] : null;
+  });
+  readonly usageBands = computed<(ChartBand | null)[] | null>(() => {
+    const pts = this.history()?.points;
+    if (!pts?.length) return null;
+    return [
+      { min: pts.map((p) => p.min_cpu_1m), max: pts.map((p) => p.max_cpu_1m) },
+      { min: pts.map((p) => p.min_mem_percent), max: pts.map((p) => p.max_mem_percent) },
+    ];
+  });
+  readonly tempBands = computed<(ChartBand | null)[] | null>(() => {
+    const pts = this.history()?.points;
+    if (!pts?.length) return null;
+    return [{ min: pts.map((p) => p.min_temp_c), max: pts.map((p) => p.max_temp_c) }];
   });
 
   xFormat(): (ms: number) => string {

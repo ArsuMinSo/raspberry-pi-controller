@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import paramiko
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from backend.auth import Actor, record_event, require_role
@@ -15,7 +16,7 @@ from backend.schemas import (
     DeployKeyRequest, DeployKeyResponse, DeployKeyResult,
     MetricStats, PiCreateRequest, PiDetail, PiHistoryPoint, PiHistoryResponse, PiSummary, PiUpdateRequest,
 )
-from backend.utils.helpers import HISTORY_RANGE_SECONDS, metric_stats, paginate, validate_position
+from backend.utils.helpers import HISTORY_BUCKET_SECONDS, HISTORY_RANGE_SECONDS, bucket_expr, metric_stats, paginate, validate_position
 
 router = APIRouter()
 
@@ -100,12 +101,32 @@ def pi_history(position: str, range: str = Query("24h", pattern="^(24h|7d|30d)$"
 
     since = datetime.now(timezone.utc) - timedelta(seconds=HISTORY_RANGE_SECONDS[range])
     base = db.query(HealthSample).filter(HealthSample.pi_rid == pi.rid, HealthSample.timestamp >= since)
-    rows = base.order_by(HealthSample.timestamp).all()
+
+    bucket_s = HISTORY_BUCKET_SECONDS[range]
+    bucket = bucket_expr(HealthSample.timestamp, bucket_s)
+    rows = (
+        base.with_entities(
+            bucket.label("bucket"),
+            func.avg(HealthSample.cpu_1m), func.min(HealthSample.cpu_1m), func.max(HealthSample.cpu_1m),
+            func.avg(HealthSample.mem_percent), func.min(HealthSample.mem_percent), func.max(HealthSample.mem_percent),
+            func.avg(HealthSample.temp_c), func.min(HealthSample.temp_c), func.max(HealthSample.temp_c),
+            func.avg(HealthSample.uptime_s),
+        )
+        .group_by("bucket")
+        .order_by("bucket")
+        .all()
+    )
     points = [
-        PiHistoryPoint(timestamp=r.timestamp, cpu_1m=r.cpu_1m, mem_percent=r.mem_percent,
-                       temp_c=r.temp_c, uptime_s=r.uptime_s)
-        for r in rows
+        PiHistoryPoint(
+            timestamp=ts,
+            avg_cpu_1m=avg_cpu, min_cpu_1m=min_cpu, max_cpu_1m=max_cpu,
+            avg_mem_percent=avg_mem, min_mem_percent=min_mem, max_mem_percent=max_mem,
+            avg_temp_c=avg_temp, min_temp_c=min_temp, max_temp_c=max_temp,
+            avg_uptime_s=avg_uptime,
+        )
+        for ts, avg_cpu, min_cpu, max_cpu, avg_mem, min_mem, max_mem, avg_temp, min_temp, max_temp, avg_uptime in rows
     ]
+
     cpu_stats = MetricStats(**metric_stats(base, HealthSample.cpu_1m))
     mem_stats = MetricStats(**metric_stats(base, HealthSample.mem_percent))
     temp_stats = MetricStats(**metric_stats(base, HealthSample.temp_c))

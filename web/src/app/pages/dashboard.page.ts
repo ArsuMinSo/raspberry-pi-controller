@@ -11,7 +11,7 @@ import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { errorMessage } from '../core/errors';
 import { dateTime, pct, statusColor, temp } from '../core/format';
-import { ChartSeries, LineChartComponent } from '../core/line-chart.component';
+import { ChartBand, ChartSeries, LineChartComponent } from '../core/line-chart.component';
 import { FleetHistoryResponse, FleetSummary, HistoryRange, LogEntry, PiSummary, ScheduledTask } from '../core/models';
 import { comparePositions } from '../core/sort';
 
@@ -167,7 +167,7 @@ const COLOR_ONLINE = '#0aac23';
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100" [stats]="usageStats()"
+                <app-line-chart [x]="historyX()" [series]="usageSeries()" [stats]="usageStats()" [bands]="usageBands()"
                                 [valueFormat]="pctFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -180,7 +180,7 @@ const COLOR_ONLINE = '#0aac23';
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="tempSeries()" [stats]="tempStats()"
+                <app-line-chart [x]="historyX()" [series]="tempSeries()" [stats]="tempStats()" [bands]="tempBands()"
                                 [valueFormat]="tempFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -533,6 +533,19 @@ export class DashboardPage {
   readonly tempStats = computed(() => {
     const h = this.history();
     return h ? [h.temp] : null;
+  });
+  readonly usageBands = computed<(ChartBand | null)[] | null>(() => {
+    const pts = this.history()?.points;
+    if (!pts?.length) return null;
+    return [
+      { min: pts.map((p) => p.min_cpu_1m), max: pts.map((p) => p.max_cpu_1m) },
+      { min: pts.map((p) => p.min_mem_percent), max: pts.map((p) => p.max_mem_percent) },
+    ];
+  });
+  readonly tempBands = computed<(ChartBand | null)[] | null>(() => {
+    const pts = this.history()?.points;
+    if (!pts?.length) return null;
+    return [{ min: pts.map((p) => p.min_temp_c), max: pts.map((p) => p.max_temp_c) }];
   });
   readonly onlineStats = computed(() => {
     const h = this.history();

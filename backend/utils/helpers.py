@@ -40,6 +40,11 @@ def paginate(query, page: int, limit: int):
     return query.offset((page - 1) * limit).limit(limit)
 
 
+def bucket_expr(timestamp_col, bucket_s: int):
+    """Floor a timestamp column to a fixed-width bucket. Shared by GET /fleet/history and GET /pi/{position}/history."""
+    return func.to_timestamp(func.floor(func.extract("epoch", timestamp_col) / bucket_s) * bucket_s)
+
+
 def metric_stats(base_query: Query, column) -> dict[str, float | None]:
     """Min/max/avg/median of one HealthSample column, over whatever time/Pi filters
     `base_query` already carries. Used by GET /fleet/history and GET /pi/{position}/history."""

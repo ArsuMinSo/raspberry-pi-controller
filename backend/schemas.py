@@ -421,8 +421,14 @@ class MetricStats(BaseModel):
 class FleetHistoryPoint(BaseModel):
     timestamp: datetime
     avg_cpu_1m: float | None
+    min_cpu_1m: float | None
+    max_cpu_1m: float | None
     avg_mem_percent: float | None
+    min_mem_percent: float | None
+    max_mem_percent: float | None
     avg_temp_c: float | None
+    min_temp_c: float | None
+    max_temp_c: float | None
     online: int    # Pis with a successful reading in this bucket
     total: int     # Pis checked in this bucket (online + failed)
 
@@ -438,10 +444,16 @@ class FleetHistoryResponse(BaseModel):
 
 class PiHistoryPoint(BaseModel):
     timestamp: datetime
-    cpu_1m: float | None
-    mem_percent: float | None
-    temp_c: float | None
-    uptime_s: int | None
+    avg_cpu_1m: float | None
+    min_cpu_1m: float | None
+    max_cpu_1m: float | None
+    avg_mem_percent: float | None
+    min_mem_percent: float | None
+    max_mem_percent: float | None
+    avg_temp_c: float | None
+    min_temp_c: float | None
+    max_temp_c: float | None
+    avg_uptime_s: float | None
 
 
 class PiHistoryResponse(BaseModel):

@@ -15,7 +15,7 @@ from backend.schemas import (
 )
 from backend.services import diagnostics
 from backend.services.actions import start_ssh_action
-from backend.utils.helpers import HISTORY_BUCKET_SECONDS, HISTORY_RANGE_SECONDS, metric_stats
+from backend.utils.helpers import HISTORY_BUCKET_SECONDS, HISTORY_RANGE_SECONDS, bucket_expr, metric_stats
 
 router = APIRouter()
 
@@ -91,7 +91,7 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
     """Bucketed avg CPU/RAM/temp + online count from health_samples, for the dashboard graphs."""
     since = datetime.now(timezone.utc) - timedelta(seconds=HISTORY_RANGE_SECONDS[range])
     bucket_s = HISTORY_BUCKET_SECONDS[range]
-    bucket = func.to_timestamp(func.floor(func.extract("epoch", HealthSample.timestamp) / bucket_s) * bucket_s)
+    bucket = bucket_expr(HealthSample.timestamp, bucket_s)
 
     # Distinct Pi count, not row count — a bucket can hold several health checks for the
     # same Pi (manual re-runs stacking on the daily cron), which would otherwise inflate
@@ -100,9 +100,9 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
     rows = (
         db.query(
             bucket.label("bucket"),
-            func.avg(HealthSample.cpu_1m),
-            func.avg(HealthSample.mem_percent),
-            func.avg(HealthSample.temp_c),
+            func.avg(HealthSample.cpu_1m), func.min(HealthSample.cpu_1m), func.max(HealthSample.cpu_1m),
+            func.avg(HealthSample.mem_percent), func.min(HealthSample.mem_percent), func.max(HealthSample.mem_percent),
+            func.avg(HealthSample.temp_c), func.min(HealthSample.temp_c), func.max(HealthSample.temp_c),
             func.count(func.distinct(online_pi)),
             func.count(func.distinct(HealthSample.pi_rid)),
         )
@@ -113,10 +113,13 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
     )
     points = [
         FleetHistoryPoint(
-            timestamp=ts, avg_cpu_1m=avg_cpu, avg_mem_percent=avg_mem, avg_temp_c=avg_temp,
+            timestamp=ts,
+            avg_cpu_1m=avg_cpu, min_cpu_1m=min_cpu, max_cpu_1m=max_cpu,
+            avg_mem_percent=avg_mem, min_mem_percent=min_mem, max_mem_percent=max_mem,
+            avg_temp_c=avg_temp, min_temp_c=min_temp, max_temp_c=max_temp,
             online=online, total=total,
         )
-        for ts, avg_cpu, avg_mem, avg_temp, online, total in rows
+        for ts, avg_cpu, min_cpu, max_cpu, avg_mem, min_mem, max_mem, avg_temp, min_temp, max_temp, online, total in rows
     ]
 
     # Stat tiles (min/max/avg/median): computed over the raw samples in range, not the

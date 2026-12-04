@@ -13,6 +13,11 @@ export interface ChartSeriesStats {
   median: number | null;
 }
 
+export interface ChartBand {
+  min: (number | null)[];
+  max: (number | null)[];
+}
+
 const PAD_LEFT = 44;
 const PAD_RIGHT = 12;
 const PAD_TOP = 12;
@@ -44,6 +49,13 @@ const Y_STEPS = 4;
 
         @for (i of xTickIdxs(); track i) {
           <text class="tick x-tick" [attr.x]="plot().xAt(i)" [attr.y]="plot().bottom + 16">{{ xFormat()(x()[i]) }}</text>
+        }
+
+        @for (b of bandPaths(); track $index) {
+          @if (b) {
+            <path class="band" [attr.d]="b.maxD" [attr.stroke]="b.color"></path>
+            <path class="band" [attr.d]="b.minD" [attr.stroke]="b.color"></path>
+          }
         }
 
         @for (p of paths(); track p.series.name) {
@@ -115,6 +127,7 @@ const Y_STEPS = 4;
     .y-tick { text-anchor: end; dominant-baseline: middle; }
     .x-tick { text-anchor: middle; }
     .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+    .band { fill: none; stroke-width: 1.5; stroke-dasharray: 4 3; stroke-linejoin: round; stroke-linecap: round; opacity: 0.5; }
     .end-dot { r: 4; stroke: var(--ion-color-step-50, #1e1e24); stroke-width: 2; }
     .crosshair { stroke: var(--ion-color-medium, #92949c); stroke-width: 1; opacity: 0.6; }
     .hover-dot { r: 4; stroke: var(--ion-color-step-50, #1e1e24); stroke-width: 2; }
@@ -146,6 +159,7 @@ export class LineChartComponent {
   readonly yMax = input<number | null>(null);
   readonly valueFormat = input<(v: number) => string>((v) => v.toFixed(0));
   readonly stats = input<(ChartSeriesStats | null)[] | null>(null);
+  readonly bands = input<(ChartBand | null)[] | null>(null);
   readonly xFormat = input<(ms: number) => string>((ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
   readonly hoverIndex = signal<number | null>(null);
@@ -157,6 +171,9 @@ export class LineChartComponent {
     if (explicit !== null) return explicit;
     let max = 0;
     for (const s of this.series()) for (const v of s.values) if (v !== null && v > max) max = v;
+    // The min/max band can poke above the avg series it shadows — without this the dashed
+    // "max" line would get clipped off the top of the chart.
+    for (const b of this.bands() ?? []) for (const v of b?.max ?? []) if (v !== null && v > max) max = v;
     return max <= 0 ? 10 : max * 1.15;
   });
 
@@ -190,6 +207,30 @@ export class LineChartComponent {
       });
       if (current.length) segments.push(current.join(' '));
       return { series: s, d: segments.join(' ') };
+    });
+  });
+
+  readonly bandPaths = computed(() => {
+    const { xAt, yAt } = this.plot();
+    const bandsVal = this.bands();
+    if (!bandsVal) return [];
+    const buildPath = (values: (number | null)[]) => {
+      const segments: string[] = [];
+      let current: string[] = [];
+      values.forEach((v, i) => {
+        if (v === null) {
+          if (current.length) { segments.push(current.join(' ')); current = []; }
+          return;
+        }
+        current.push(`${current.length ? 'L' : 'M'}${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`);
+      });
+      if (current.length) segments.push(current.join(' '));
+      return segments.join(' ');
+    };
+    return this.series().map((s, i) => {
+      const b = bandsVal[i];
+      if (!b) return null;
+      return { color: s.color, minD: buildPath(b.min), maxD: buildPath(b.max) };
     });
   });
 

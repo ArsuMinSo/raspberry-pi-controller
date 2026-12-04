@@ -150,8 +150,14 @@ export interface MetricStats {
 export interface FleetHistoryPoint {
   timestamp: string;
   avg_cpu_1m: number | null;
+  min_cpu_1m: number | null;
+  max_cpu_1m: number | null;
   avg_mem_percent: number | null;
+  min_mem_percent: number | null;
+  max_mem_percent: number | null;
   avg_temp_c: number | null;
+  min_temp_c: number | null;
+  max_temp_c: number | null;
   online: number;
   total: number;
 }
@@ -167,10 +173,16 @@ export interface FleetHistoryResponse {
 
 export interface PiHistoryPoint {
   timestamp: string;
-  cpu_1m: number | null;
-  mem_percent: number | null;
-  temp_c: number | null;
-  uptime_s: number | null;
+  avg_cpu_1m: number | null;
+  min_cpu_1m: number | null;
+  max_cpu_1m: number | null;
+  avg_mem_percent: number | null;
+  min_mem_percent: number | null;
+  max_mem_percent: number | null;
+  avg_temp_c: number | null;
+  min_temp_c: number | null;
+  max_temp_c: number | null;
+  avg_uptime_s: number | null;
 }
 
 export interface PiHistoryResponse {
