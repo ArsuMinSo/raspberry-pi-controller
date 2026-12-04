@@ -564,7 +564,7 @@ export class DashboardPage {
     void this.loadHistory();
     // Auto-refresh in the background so results (e.g. a health check triggered elsewhere) show up without a manual click.
     timer(AUTO_REFRESH_MS, AUTO_REFRESH_MS)
-      .pipe(switchMap(() => this.load()), takeUntilDestroyed(this.destroyRef))
+      .pipe(switchMap(() => Promise.all([this.load(), this.loadHistory()])), takeUntilDestroyed(this.destroyRef))
       .subscribe();
   }
 

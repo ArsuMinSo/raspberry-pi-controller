@@ -1,4 +1,5 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
@@ -6,7 +7,7 @@ import {
   IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonNote, IonSegment, IonSegmentButton, IonSpinner,
   IonText, IonTitle, IonToolbar,
 } from '@ionic/angular';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, switchMap, timer } from 'rxjs';
 
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
@@ -21,6 +22,7 @@ import { ColumnDef, TableColumns } from '../core/table-columns';
 const COLOR_CPU = '#338ced';
 const COLOR_RAM = '#e76624';
 const COLOR_TEMP = '#338ced';
+const AUTO_REFRESH_MS = 10_000;
 
 type SortColumn = 'when' | 'action' | 'status' | 'user';
 type Col = SortColumn | 'command';
@@ -217,6 +219,7 @@ export class PiDetailPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Route param :position */
   readonly position = input.required<string>();
@@ -267,6 +270,13 @@ export class PiDetailPage implements OnInit {
     const r = this.range();
     if (r === '24h') return (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     return (ms) => new Date(ms).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  }
+
+  constructor() {
+    // Auto-refresh so a health check triggered elsewhere shows up without a manual click.
+    timer(AUTO_REFRESH_MS, AUTO_REFRESH_MS)
+      .pipe(switchMap(() => this.loadHistory()), takeUntilDestroyed(this.destroyRef))
+      .subscribe();
   }
 
   setRange(r: HistoryRange): void {
