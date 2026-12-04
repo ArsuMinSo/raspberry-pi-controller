@@ -167,7 +167,7 @@ const COLOR_ONLINE = '#0aac23';
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100"
+                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100" [stats]="usageStats()"
                                 [valueFormat]="pctFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -180,7 +180,7 @@ const COLOR_ONLINE = '#0aac23';
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="tempSeries()"
+                <app-line-chart [x]="historyX()" [series]="tempSeries()" [stats]="tempStats()"
                                 [valueFormat]="tempFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -193,7 +193,7 @@ const COLOR_ONLINE = '#0aac23';
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="onlineSeries()" [yMax]="onlineYMax()"
+                <app-line-chart [x]="historyX()" [series]="onlineSeries()" [yMax]="onlineYMax()" [stats]="onlineStats()"
                                 [valueFormat]="countFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -526,6 +526,18 @@ export class DashboardPage {
     return [{ name: 'Online', color: COLOR_ONLINE, values: pts.map((p) => p.online) }];
   });
   readonly onlineYMax = computed(() => Math.max(1, ...(this.history()?.points ?? []).map((p) => p.total)));
+  readonly usageStats = computed(() => {
+    const h = this.history();
+    return h ? [h.cpu, h.mem] : null;
+  });
+  readonly tempStats = computed(() => {
+    const h = this.history();
+    return h ? [h.temp] : null;
+  });
+  readonly onlineStats = computed(() => {
+    const h = this.history();
+    return h ? [h.online] : null;
+  });
 
   xFormat(): (ms: number) => string {
     const r = this.range();

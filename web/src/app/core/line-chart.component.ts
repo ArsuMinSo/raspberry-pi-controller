@@ -6,6 +6,13 @@ export interface ChartSeries {
   values: (number | null)[];
 }
 
+export interface ChartSeriesStats {
+  min: number | null;
+  max: number | null;
+  avg: number | null;
+  median: number | null;
+}
+
 const PAD_LEFT = 44;
 const PAD_RIGHT = 12;
 const PAD_TOP = 12;
@@ -71,7 +78,27 @@ const Y_STEPS = 4;
       }
     </div>
 
-    @if (series().length > 1) {
+    @if (stats(); as st) {
+      <table class="stats">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Min</th><th>Max</th><th>Avg</th><th>Median</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of series(); track s.name; let i = $index) {
+            <tr>
+              <td class="stats-name"><span class="swatch" [style.background]="s.color"></span>{{ s.name }}</td>
+              <td>{{ fmtStat(st[i]?.min) }}</td>
+              <td>{{ fmtStat(st[i]?.max) }}</td>
+              <td>{{ fmtStat(st[i]?.avg) }}</td>
+              <td>{{ fmtStat(st[i]?.median) }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else if (series().length > 1) {
       <ul class="legend">
         @for (s of series(); track s.name) {
           <li><span class="swatch" [style.background]="s.color"></span>{{ s.name }}</li>
@@ -104,7 +131,11 @@ const Y_STEPS = 4;
     .tooltip-value { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
     .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 12px; padding: 6px 0 0; margin: 0; font-size: 0.8rem; color: var(--ion-color-medium, #92949c); }
     .legend li { display: flex; align-items: center; gap: 6px; }
-    .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+    .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+    .stats { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 0.78rem; }
+    .stats th { text-align: right; font-weight: 400; color: var(--ion-color-medium, #92949c); padding: 2px 0 4px 10px; }
+    .stats td { text-align: right; padding: 2px 0 2px 10px; font-variant-numeric: tabular-nums; vertical-align: middle; }
+    .stats-name { text-align: left !important; padding-left: 0 !important; }
   `],
 })
 export class LineChartComponent {
@@ -114,6 +145,7 @@ export class LineChartComponent {
   readonly yMin = input(0);
   readonly yMax = input<number | null>(null);
   readonly valueFormat = input<(v: number) => string>((v) => v.toFixed(0));
+  readonly stats = input<(ChartSeriesStats | null)[] | null>(null);
   readonly xFormat = input<(ms: number) => string>((ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
   readonly hoverIndex = signal<number | null>(null);
@@ -190,6 +222,10 @@ export class LineChartComponent {
 
   fmt(v: number | null): string {
     return v === null ? '—' : this.valueFormat()(v);
+  }
+
+  fmtStat(v: number | null | undefined): string {
+    return v === null || v === undefined ? '—' : this.valueFormat()(v);
   }
 
   onMove(evt: PointerEvent, svg: Element): void {

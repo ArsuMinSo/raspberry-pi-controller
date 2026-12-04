@@ -140,6 +140,13 @@ export interface AuditEvent {
 
 export type HistoryRange = '24h' | '7d' | '30d';
 
+export interface MetricStats {
+  min: number | null;
+  max: number | null;
+  avg: number | null;
+  median: number | null;
+}
+
 export interface FleetHistoryPoint {
   timestamp: string;
   avg_cpu_1m: number | null;
@@ -152,6 +159,10 @@ export interface FleetHistoryPoint {
 export interface FleetHistoryResponse {
   range: HistoryRange;
   points: FleetHistoryPoint[];
+  cpu: MetricStats;
+  mem: MetricStats;
+  temp: MetricStats;
+  online: MetricStats;
 }
 
 export interface PiHistoryPoint {
@@ -165,6 +176,9 @@ export interface PiHistoryPoint {
 export interface PiHistoryResponse {
   range: HistoryRange;
   points: PiHistoryPoint[];
+  cpu: MetricStats;
+  mem: MetricStats;
+  temp: MetricStats;
 }
 
 // ── Fleet ────────────────────────────────────────────────────────────────────

@@ -89,7 +89,7 @@ const COLUMNS: ColumnDef<Col>[] = [
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100"
+                <app-line-chart [x]="historyX()" [series]="usageSeries()" [yMax]="100" [stats]="usageStats()"
                                 [valueFormat]="pctFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -102,7 +102,7 @@ const COLUMNS: ColumnDef<Col>[] = [
               } @else if (historyX().length === 0) {
                 <p class="muted">No health-check samples yet in this range.</p>
               } @else {
-                <app-line-chart [x]="historyX()" [series]="tempSeries()"
+                <app-line-chart [x]="historyX()" [series]="tempSeries()" [stats]="tempStats()"
                                 [valueFormat]="tempFormat" [xFormat]="xFormat()"></app-line-chart>
               }
             </ion-card-content>
@@ -264,6 +264,14 @@ export class PiDetailPage implements OnInit {
   readonly tempSeries = computed<ChartSeries[]>(() => {
     const pts = this.history()?.points ?? [];
     return [{ name: 'Temp', color: COLOR_TEMP, values: pts.map((p) => p.temp_c) }];
+  });
+  readonly usageStats = computed(() => {
+    const h = this.history();
+    return h ? [h.cpu, h.mem] : null;
+  });
+  readonly tempStats = computed(() => {
+    const h = this.history();
+    return h ? [h.temp] : null;
   });
 
   xFormat(): (ms: number) => string {

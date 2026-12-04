@@ -411,6 +411,13 @@ class FleetSummary(BaseModel):
     last_health_check_at: datetime | None
 
 
+class MetricStats(BaseModel):
+    min: float | None
+    max: float | None
+    avg: float | None
+    median: float | None
+
+
 class FleetHistoryPoint(BaseModel):
     timestamp: datetime
     avg_cpu_1m: float | None
@@ -423,6 +430,10 @@ class FleetHistoryPoint(BaseModel):
 class FleetHistoryResponse(BaseModel):
     range: str
     points: list[FleetHistoryPoint]
+    cpu: MetricStats
+    mem: MetricStats
+    temp: MetricStats
+    online: MetricStats
 
 
 class PiHistoryPoint(BaseModel):
@@ -436,6 +447,9 @@ class PiHistoryPoint(BaseModel):
 class PiHistoryResponse(BaseModel):
     range: str
     points: list[PiHistoryPoint]
+    cpu: MetricStats
+    mem: MetricStats
+    temp: MetricStats
 
 
 # ─── Floor map (migration 008) ─────────────────────────────────────────────

@@ -1,6 +1,8 @@
 import re
 
 import paramiko
+from sqlalchemy import func
+from sqlalchemy.orm import Query
 
 _MAC_RE = re.compile(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
 _POS_RE = re.compile(r"^(\d{2}-\d{3}|\d{1,10})$")
@@ -36,6 +38,17 @@ def validate_position(position: str) -> str:
 
 def paginate(query, page: int, limit: int):
     return query.offset((page - 1) * limit).limit(limit)
+
+
+def metric_stats(base_query: Query, column) -> dict[str, float | None]:
+    """Min/max/avg/median of one HealthSample column, over whatever time/Pi filters
+    `base_query` already carries. Used by GET /fleet/history and GET /pi/{position}/history."""
+    mn, mx, avg, med = (
+        base_query.filter(column.isnot(None))
+        .with_entities(func.min(column), func.max(column), func.avg(column), func.percentile_cont(0.5).within_group(column.asc()))
+        .one()
+    )
+    return {"min": mn, "max": mx, "avg": avg, "median": med}
 
 
 _KEY_TYPES = (

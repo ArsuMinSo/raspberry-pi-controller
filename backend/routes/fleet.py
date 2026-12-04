@@ -1,5 +1,6 @@
 """Fleet actions (reboot, diagnostics) and the fleet summary."""
 from datetime import datetime, timedelta, timezone
+from statistics import median
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import case, func
@@ -9,10 +10,12 @@ from backend.auth import Actor, require_role
 from backend.config import get_settings
 from backend.database import get_db
 from backend.models import ActionLog, HealthSample, Pi
-from backend.schemas import ActionQueued, FleetHistoryPoint, FleetHistoryResponse, FleetPiValue, FleetSummary, PiSelection
+from backend.schemas import (
+    ActionQueued, FleetHistoryPoint, FleetHistoryResponse, FleetPiValue, FleetSummary, MetricStats, PiSelection,
+)
 from backend.services import diagnostics
 from backend.services.actions import start_ssh_action
-from backend.utils.helpers import HISTORY_BUCKET_SECONDS, HISTORY_RANGE_SECONDS
+from backend.utils.helpers import HISTORY_BUCKET_SECONDS, HISTORY_RANGE_SECONDS, metric_stats
 
 router = APIRouter()
 
@@ -115,4 +118,19 @@ def fleet_history(range: str = Query("24h", pattern="^(24h|7d|30d)$"), db: Sessi
         )
         for ts, avg_cpu, avg_mem, avg_temp, online, total in rows
     ]
-    return FleetHistoryResponse(range=range, points=points)
+
+    # Stat tiles (min/max/avg/median): computed over the raw samples in range, not the
+    # buckets above, so they reflect real extremes instead of averaged-away spikes.
+    stats_base = db.query(HealthSample).filter(HealthSample.timestamp >= since)
+    cpu_stats = MetricStats(**metric_stats(stats_base, HealthSample.cpu_1m))
+    mem_stats = MetricStats(**metric_stats(stats_base, HealthSample.mem_percent))
+    temp_stats = MetricStats(**metric_stats(stats_base, HealthSample.temp_c))
+    online_counts = [p.online for p in points]
+    online_stats = MetricStats(
+        min=min(online_counts) if online_counts else None,
+        max=max(online_counts) if online_counts else None,
+        avg=(sum(online_counts) / len(online_counts)) if online_counts else None,
+        median=median(online_counts) if online_counts else None,
+    )
+
+    return FleetHistoryResponse(range=range, points=points, cpu=cpu_stats, mem=mem_stats, temp=temp_stats, online=online_stats)

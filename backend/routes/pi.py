@@ -13,9 +13,9 @@ from backend.models import HealthSample, Pi
 from backend.schemas import (
     BulkPiCreateItemResult, BulkPiCreateRequest, BulkPiCreateResponse,
     DeployKeyRequest, DeployKeyResponse, DeployKeyResult,
-    PiCreateRequest, PiDetail, PiHistoryPoint, PiHistoryResponse, PiSummary, PiUpdateRequest,
+    MetricStats, PiCreateRequest, PiDetail, PiHistoryPoint, PiHistoryResponse, PiSummary, PiUpdateRequest,
 )
-from backend.utils.helpers import HISTORY_RANGE_SECONDS, paginate, validate_position
+from backend.utils.helpers import HISTORY_RANGE_SECONDS, metric_stats, paginate, validate_position
 
 router = APIRouter()
 
@@ -99,18 +99,17 @@ def pi_history(position: str, range: str = Query("24h", pattern="^(24h|7d|30d)$"
         raise HTTPException(status_code=404, detail=f"Pi at position {position} not found")
 
     since = datetime.now(timezone.utc) - timedelta(seconds=HISTORY_RANGE_SECONDS[range])
-    rows = (
-        db.query(HealthSample)
-        .filter(HealthSample.pi_rid == pi.rid, HealthSample.timestamp >= since)
-        .order_by(HealthSample.timestamp)
-        .all()
-    )
+    base = db.query(HealthSample).filter(HealthSample.pi_rid == pi.rid, HealthSample.timestamp >= since)
+    rows = base.order_by(HealthSample.timestamp).all()
     points = [
         PiHistoryPoint(timestamp=r.timestamp, cpu_1m=r.cpu_1m, mem_percent=r.mem_percent,
                        temp_c=r.temp_c, uptime_s=r.uptime_s)
         for r in rows
     ]
-    return PiHistoryResponse(range=range, points=points)
+    cpu_stats = MetricStats(**metric_stats(base, HealthSample.cpu_1m))
+    mem_stats = MetricStats(**metric_stats(base, HealthSample.mem_percent))
+    temp_stats = MetricStats(**metric_stats(base, HealthSample.temp_c))
+    return PiHistoryResponse(range=range, points=points, cpu=cpu_stats, mem=mem_stats, temp=temp_stats)
 
 
 @router.post("", response_model=PiDetail, status_code=201)
