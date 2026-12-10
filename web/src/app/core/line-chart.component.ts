@@ -79,7 +79,7 @@ const Y_STEPS = 4;
 
       @if (hoverIndex() !== null) {
         <div class="tooltip" [style.left]="(tooltipX() / viewW * 100) + '%'">
-          <div class="tooltip-date">{{ xFormat()(x()[hoverIndex()!]) }}</div>
+          <div class="tooltip-date">{{ fullDateTime(x()[hoverIndex()!]) }}</div>
           @for (s of series(); track s.name; let i = $index) {
             <div class="tooltip-series">
               <div class="tooltip-row">
@@ -271,6 +271,10 @@ export class LineChartComponent {
   valueAt(s: ChartSeries, i: number): { y: number } | null {
     const v = s.values[i];
     return v === null ? null : { y: v };
+  }
+
+  fullDateTime(ms: number): string {
+    return new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   }
 
   fmt(v: number | null): string {
