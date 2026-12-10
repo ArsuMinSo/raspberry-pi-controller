@@ -25,6 +25,7 @@ const PAD_TOP = 12;
 const PAD_BOTTOM = 24;
 const VIEW_W = 640;
 const Y_STEPS = 4;
+const HOVER_STEP_MS = 15 * 60 * 1000;
 
 /** Small multiples line chart (shared x-axis, 1-2 series) with crosshair hover. No dual axis —
  * series passed in must already share one y-scale (same unit/range). */
@@ -67,19 +68,19 @@ const Y_STEPS = 4;
         }
 
         @if (hoverIndex() !== null) {
-          <line class="crosshair" [attr.x1]="tooltipX()" [attr.x2]="tooltipX()"
+          <line class="crosshair" [attr.x1]="crosshairX()" [attr.x2]="crosshairX()"
                 [attr.y1]="plot().top" [attr.y2]="plot().bottom"></line>
           @for (s of series(); track s.name) {
             @if (valueAt(s, hoverIndex()!); as v) {
-              <circle class="hover-dot" [attr.cx]="tooltipX()" [attr.cy]="plot().yAt(v.y)" [attr.fill]="s.color"></circle>
+              <circle class="hover-dot" [attr.cx]="plot().xAt(hoverIndex()!)" [attr.cy]="plot().yAt(v.y)" [attr.fill]="s.color"></circle>
             }
           }
         }
       </svg>
 
       @if (hoverIndex() !== null) {
-        <div class="tooltip" [style.left]="(tooltipX() / viewW * 100) + '%'">
-          <div class="tooltip-date">{{ fullDateTime(x()[hoverIndex()!]) }}</div>
+        <div class="tooltip" [style.left]="(crosshairX() / viewW * 100) + '%'">
+          <div class="tooltip-date">{{ fullDateTime(hoverTimeMs()!) }}</div>
           @for (s of series(); track s.name; let i = $index) {
             <div class="tooltip-series">
               <div class="tooltip-row">
@@ -175,6 +176,7 @@ export class LineChartComponent {
   readonly xFormat = input<(ms: number) => string>((ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
 
   readonly hoverIndex = signal<number | null>(null);
+  readonly hoverTimeMs = signal<number | null>(null);
   readonly viewW = VIEW_W;
   readonly viewH = computed(() => this.height());
 
@@ -289,14 +291,26 @@ export class LineChartComponent {
     const rect = svg.getBoundingClientRect();
     if (rect.width === 0) return;
     const relX = ((evt.clientX - rect.left) / rect.width) * this.viewW;
-    const { left, right, xAt } = this.plot();
-    const n = this.x().length;
+    const { left, right } = this.plot();
+    const xs = this.x();
+    const n = xs.length;
     if (n === 0) return;
     const clamped = Math.max(left, Math.min(right, relX));
+
+    // The crosshair snaps to fixed 15-min steps (independent of bucket size, which can be
+    // 1h/6h/1d) so it reads like a real timeline instead of lurching from bucket to bucket.
+    const tMin = xs[0];
+    const tMax = xs[n - 1];
+    const frac = right > left ? (clamped - left) / (right - left) : 0;
+    const rawTime = tMin + frac * (tMax - tMin);
+    const snapped = Math.round(rawTime / HOVER_STEP_MS) * HOVER_STEP_MS;
+    const hoverTime = Math.max(tMin, Math.min(tMax, snapped));
+    this.hoverTimeMs.set(hoverTime);
+
     let best = 0;
     let bestDist = Infinity;
     for (let i = 0; i < n; i++) {
-      const d = Math.abs(xAt(i) - clamped);
+      const d = Math.abs(xs[i] - hoverTime);
       if (d < bestDist) { bestDist = d; best = i; }
     }
     this.hoverIndex.set(best);
@@ -304,10 +318,19 @@ export class LineChartComponent {
 
   onLeave(): void {
     this.hoverIndex.set(null);
+    this.hoverTimeMs.set(null);
   }
 
-  tooltipX(): number {
-    const i = this.hoverIndex();
-    return i === null ? 0 : this.plot().xAt(i);
+  crosshairX(): number {
+    const t = this.hoverTimeMs();
+    if (t === null) return 0;
+    const { left, right } = this.plot();
+    const xs = this.x();
+    const n = xs.length;
+    if (n < 2) return left;
+    const tMin = xs[0];
+    const tMax = xs[n - 1];
+    const frac = tMax > tMin ? (t - tMin) / (tMax - tMin) : 0;
+    return left + frac * (right - left);
   }
 }
