@@ -61,7 +61,7 @@ describe('inventory search', () => {
   const pi: PiSummary = {
     mac: 'b8:27:eb:aa:bb:cc', hostname: 'kiosk-07', position: '07-001', ip: '10.10.20.57', pi_version: 4,
     status: 'reachable', last_seen: null, tags: ['lobby'], cpu_1m: null, cpu_5m: null, cpu_15m: null,
-    mem_percent: null, temp_c: null,
+    mem_percent: null, temp_c: null, uptime_s: null,
   };
 
   it('matches position, hostname, IP, MAC and tags case-insensitively', () => {

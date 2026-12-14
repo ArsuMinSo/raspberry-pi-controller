@@ -17,10 +17,11 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return true;
 };
 
-/** Login page only when logged out. */
+/** Login page when logged out, or logged in only as the shared auto-viewer (so a real
+ * person can still reach the form to log in as themselves). */
 export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
-  return auth.loggedIn() ? inject(Router).createUrlTree(['/dashboard']) : true;
+  return !auth.loggedIn() || auth.isAutoViewer() ? true : inject(Router).createUrlTree(['/dashboard']);
 };
 
 /** Page needs at least `role` (the server enforces it too); others go to the dashboard. */

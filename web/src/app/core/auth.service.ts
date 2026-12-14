@@ -9,6 +9,14 @@ import { hasRole } from './roles';
 export const API = '/api/v1';
 const STORAGE_KEY = 'pic.session';
 
+// Shared, read-only account the app logs in as automatically so the dashboard opens with
+// no login prompt. It's a real DB user (create with `manage.sh create-user viewer-auto
+// --role viewer`) so sessions/audit stay normal, but the password ships in this bundle —
+// anyone on the LAN can read it from dev tools. That's fine for a viewer-only role; never
+// reuse a real person's password here.
+export const VIEWER_USERNAME = 'viewer-auto';
+const VIEWER_PASSWORD = 'Y8GDhgirgauR7ulg2KmE';
+
 interface StoredSession {
   token: string;
   expiresAt: string; // ISO
@@ -32,9 +40,27 @@ export class AuthService {
 
   readonly user = computed(() => this.session()?.user ?? null);
   readonly loggedIn = computed(() => this.session() !== null);
+  readonly isAutoViewer = computed(() => this.user()?.username === VIEWER_USERNAME);
 
   constructor() {
     this.scheduleExpiry();
+    if (!this.loggedIn()) {
+      // Deferred: calling http.post() here directly would run authInterceptor's
+      // inject(AuthService) against this still-under-construction instance (NG0200).
+      queueMicrotask(() => void this.tryAutoLoginViewer());
+    }
+  }
+
+  /** Logs in as the shared viewer account so the app opens without a login prompt.
+   * Returns false (instead of throwing) if that account doesn't exist yet or the
+   * server is unreachable, so callers can fall back to a normal login screen. */
+  private async tryAutoLoginViewer(): Promise<boolean> {
+    try {
+      await this.login(VIEWER_USERNAME, VIEWER_PASSWORD);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   get token(): string | null {
@@ -63,10 +89,18 @@ export class AuthService {
     this.endSession('logged-out');
   }
 
-  /** Local logout + redirect to login (used on 401 and when the 12 h are up). */
+  /** Local logout (used on 401, when the 12 h are up, and on explicit logout). Falls back to the
+   * shared viewer account so the app lands back on the dashboard instead of a login wall;
+   * only goes to /login if that account is unavailable too. */
   endSession(reason: LogoutReason): void {
     this.clear();
-    void this.router.navigate(['/login'], { queryParams: { reason } });
+    void (async () => {
+      if (await this.tryAutoLoginViewer()) {
+        void this.router.navigate(['/dashboard']);
+      } else {
+        void this.router.navigate(['/login'], { queryParams: { reason } });
+      }
+    })();
   }
 
   updateUser(patch: Partial<User>): void {

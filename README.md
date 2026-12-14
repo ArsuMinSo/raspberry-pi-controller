@@ -159,7 +159,11 @@ Log out with `POST /auth/logout` when done.
 
 ### Web page
 
-`http://tv.omnika.home/` (nginx, port 80; or the server's IP) — log in with your account. Ionic + Angular app in `web/`.
+`http://tv.omnika.home/` (nginx, port 80; or the server's IP) — Ionic + Angular app in `web/`. The page opens
+already logged in as a shared, read-only `viewer-auto` account (real DB user, create it like any other —
+see *Users & login* above — its password is baked into the frontend bundle, so never reuse a real person's
+password for it). Use **Login** (menu) to sign in as yourself for operator/admin actions; **Log out** returns
+to the anonymous viewer rather than a blank login screen.
 
 - **Inventory:** search, status filter, numeric position sort, CPU/RAM/temp; select Pis → *Health check*
   (operator+) → live progress per Pi.
@@ -507,10 +511,10 @@ finishes (`done`/`total`), `finished: true` at the end. Jobs cut off by a backen
 | `POST` | `/pi/reboot` | Reboot selected Pis (background; see `pi_commands.reboot`) | operator |
 | `POST` | `/diagnostics` | Throttling/under-voltage flags + root disk usage per Pi (background) | operator |
 | `GET` | `/fleet/summary?stale_hours=24` | Counts, stale / never-seen Pis, top 5 by temp / CPU / RAM (DB only) | viewer |
-| `GET` | `/fleet/history?range=24h\|7d\|30d` | Bucketed avg CPU/RAM/temp + online count + min/max/avg/median per metric, from `health_samples` | viewer |
+| `GET` | `/fleet/history?range=24h\|7d\|30d` | Bucketed avg/min/max/median CPU/RAM/temp + online count, from `health_samples` | viewer |
 | `GET` | `/pi/list` | List Pis (status/tags/version filter, paginated) | viewer |
 | `GET` | `/pi/{position}/status` | Single Pi detail | viewer |
-| `GET` | `/pi/{position}/history?range=24h\|7d\|30d` | Raw CPU/RAM/temp/uptime samples for one Pi + min/max/avg/median per metric | viewer |
+| `GET` | `/pi/{position}/history?range=24h\|7d\|30d` | Bucketed avg/min/max/median CPU/RAM/temp + avg uptime for one Pi | viewer |
 | `POST` | `/pi` | Create Pi | admin |
 | `PATCH` | `/pi/{position}` | Update Pi fields | admin |
 | `DELETE` | `/pi/{position}` | Delete Pi | admin |

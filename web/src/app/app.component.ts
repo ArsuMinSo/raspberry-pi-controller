@@ -7,8 +7,8 @@ import {
 import { addIcons } from 'ionicons';
 import {
   alarmOutline, chevronBackOutline, codeOutline, documentTextOutline, funnelOutline, gridOutline, listOutline,
-  logOutOutline, mapOutline, peopleOutline, personCircleOutline, pinOutline, pulseOutline, refreshOutline,
-  settingsOutline, speedometerOutline,
+  logInOutline, logOutOutline, mapOutline, peopleOutline, personCircleOutline, pinOutline, pulseOutline,
+  refreshOutline, settingsOutline, speedometerOutline,
 } from 'ionicons/icons';
 
 import { AuthService } from './core/auth.service';
@@ -63,10 +63,10 @@ function readPinned(): boolean {
                 </ion-button>
               </ion-list-header>
               @if (auth.user(); as user) {
-                <ion-note class="who">{{ user.username }} · {{ user.role }}</ion-note>
+                <ion-note class="who">{{ auth.isAutoViewer() ? 'Viewer (not logged in)' : user.username + ' · ' + user.role }}</ion-note>
               }
               @for (item of menu; track item.url) {
-                @if (!item.role || auth.can(item.role)) {
+                @if ((!item.role || auth.can(item.role)) && (!item.hideForAutoViewer || !auth.isAutoViewer())) {
                   <ion-menu-toggle [autoHide]="false">
                     <ion-item [routerLink]="item.url" routerLinkActive="selected" detail="false" button>
                       <ion-icon slot="start" [name]="item.icon"></ion-icon>
@@ -76,10 +76,17 @@ function readPinned(): boolean {
                 }
               }
               <ion-menu-toggle [autoHide]="false">
-                <ion-item button detail="false" (click)="auth.logout()">
-                  <ion-icon slot="start" name="log-out-outline"></ion-icon>
-                  <ion-label>Log out</ion-label>
-                </ion-item>
+                @if (auth.isAutoViewer()) {
+                  <ion-item routerLink="/login" detail="false" button>
+                    <ion-icon slot="start" name="log-in-outline"></ion-icon>
+                    <ion-label>Login</ion-label>
+                  </ion-item>
+                } @else {
+                  <ion-item button detail="false" (click)="auth.logout()">
+                    <ion-icon slot="start" name="log-out-outline"></ion-icon>
+                    <ion-label>Log out</ion-label>
+                  </ion-item>
+                }
               </ion-menu-toggle>
             </ion-list>
           </ion-content>
@@ -125,7 +132,7 @@ export class AppComponent {
   readonly menuPinned = signal(readPinned());
   readonly menuWidth = signal(readWidth());
 
-  readonly menu: { title: string; url: string; icon: string; role?: Role }[] = [
+  readonly menu: { title: string; url: string; icon: string; role?: Role; hideForAutoViewer?: boolean }[] = [
     { title: 'Dashboard', url: '/dashboard', icon: 'speedometer-outline' },
     { title: 'Inventory', url: '/inventory', icon: 'grid-outline' },
     { title: 'Floor Map', url: '/mapplan', icon: 'map-outline' },
@@ -135,14 +142,14 @@ export class AppComponent {
     { title: 'Users', url: '/users', icon: 'people-outline', role: 'admin' },
     { title: 'Settings', url: '/settings', icon: 'settings-outline', role: 'admin' },
     { title: 'Changelog', url: '/changelog', icon: 'list-outline' },
-    { title: 'Account', url: '/account', icon: 'person-circle-outline' },
+    { title: 'Account', url: '/account', icon: 'person-circle-outline', hideForAutoViewer: true },
   ];
 
   constructor() {
     addIcons({
       alarmOutline, chevronBackOutline, codeOutline, documentTextOutline, funnelOutline, gridOutline, listOutline,
-      logOutOutline, mapOutline, peopleOutline, personCircleOutline, pinOutline, pulseOutline, refreshOutline,
-      settingsOutline, speedometerOutline,
+      logInOutline, logOutOutline, mapOutline, peopleOutline, personCircleOutline, pinOutline, pulseOutline,
+      refreshOutline, settingsOutline, speedometerOutline,
     });
   }
 
