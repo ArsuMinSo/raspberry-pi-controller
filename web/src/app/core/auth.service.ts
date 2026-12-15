@@ -42,12 +42,20 @@ export class AuthService {
   readonly loggedIn = computed(() => this.session() !== null);
   readonly isAutoViewer = computed(() => this.user()?.username === VIEWER_USERNAME);
 
+  /** Resolves once the initial auto-login attempt (if any) has settled — authGuard awaits
+   * this so a fresh page load lands on the dashboard instead of flashing the login screen. */
+  readonly ready: Promise<void>;
+
   constructor() {
     this.scheduleExpiry();
     if (!this.loggedIn()) {
       // Deferred: calling http.post() here directly would run authInterceptor's
       // inject(AuthService) against this still-under-construction instance (NG0200).
-      queueMicrotask(() => void this.tryAutoLoginViewer());
+      this.ready = new Promise((resolve) => {
+        queueMicrotask(() => void this.tryAutoLoginViewer().then(() => resolve()));
+      });
+    } else {
+      this.ready = Promise.resolve();
     }
   }
 

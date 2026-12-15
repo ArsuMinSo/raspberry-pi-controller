@@ -4,10 +4,13 @@ import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 import { Role } from './models';
 
-/** Logged in, and not forced to change the password first (the account page itself is exempt). */
-export const authGuard: CanActivateFn = (_route, state) => {
+/** Logged in, and not forced to change the password first (the account page itself is exempt).
+ * Awaits the initial auto-login attempt first, so a fresh page load lands straight on the
+ * dashboard as the shared viewer instead of flashing the login screen. */
+export const authGuard: CanActivateFn = async (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
+  await auth.ready;
   if (!auth.loggedIn()) {
     return router.createUrlTree(['/login']);
   }
