@@ -10,7 +10,7 @@ import { firstValueFrom, switchMap, timer } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { errorMessage } from '../core/errors';
-import { dateTime, pct, statusColor, temp } from '../core/format';
+import { clockDriftSeconds, dateTime, pct, statusColor, temp } from '../core/format';
 import { ChartBand, ChartSeries, LineChartComponent } from '../core/line-chart.component';
 import { FleetHistoryResponse, FleetSummary, HistoryRange, LogEntry, PiSummary, ScheduledTask } from '../core/models';
 import { comparePositions } from '../core/sort';
@@ -107,11 +107,15 @@ const COLOR_ONLINE = '#0aac23';
             } @else {
               <div class="status-grid">
                 @for (pi of sortedPis(); track pi.mac) {
-                  <div class="status-cell" [class]="'status-' + healthColor(pi)" [class.hot]="isHot(pi)"
+                  <div class="status-cell" [class]="'status-' + healthColor(pi)"
+                       [class.hot]="isHot(pi)" [class.clock-drift]="hasClockDrift(pi)"
                        [routerLink]="['/pi', pi.position]"
-                       [title]="pi.position + ' — ' + (pi.hostname ?? 'no hostname') + ' — ' + pi.status + (isHot(pi) ? ' — ' + temp(pi.temp_c) + ' 🔥' : '')">
+                       [title]="pi.position + ' — ' + (pi.hostname ?? 'no hostname') + ' — ' + pi.status
+                                + (isHot(pi) ? ' — ' + temp(pi.temp_c) + ' 🔥' : '')
+                                + (hasClockDrift(pi) ? ' — clock off by ~' + driftLabel(pi) : '')">
                     {{ pi.position }}
                     @if (isHot(pi)) { <span class="flame" aria-hidden="true">🔥</span> }
+                    @if (hasClockDrift(pi)) { <span class="drift-flag" aria-hidden="true">⏱</span> }
                   </div>
                 }
               </div>
@@ -319,6 +323,25 @@ const COLOR_ONLINE = '#0aac23';
     @media (prefers-reduced-motion: reduce) {
       .status-cell.hot { animation: none; box-shadow: 0 0 6px 2px rgba(255, 90, 0, 0.7); }
       .flame { animation: none; }
+    }
+
+    .status-cell.clock-drift {
+      position: relative;
+      overflow: visible;
+      animation: drift-blink 0.3s steps(1, start) infinite;
+    }
+    .drift-flag {
+      position: absolute;
+      top: -10px;
+      left: -2px;
+      font-size: 0.8rem;
+      pointer-events: none;
+    }
+    @keyframes drift-blink {
+      50% { opacity: 0.25; box-shadow: 0 0 10px 4px rgba(255, 221, 0, 0.9); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .status-cell.clock-drift { animation: none; box-shadow: 0 0 6px 2px rgba(255, 221, 0, 0.9); }
     }
 
     .reactor-toggle-icon { font-size: 1.2rem; line-height: 1; }
@@ -642,6 +665,20 @@ export class DashboardPage {
 
   isHot(pi: PiSummary): boolean {
     return pi.temp_c !== null && pi.temp_c > this.HOT_THRESHOLD_C;
+  }
+
+  readonly CLOCK_DRIFT_THRESHOLD_S = 60;
+
+  hasClockDrift(pi: PiSummary): boolean {
+    const drift = clockDriftSeconds(pi.pi_time, pi.last_seen);
+    return drift !== null && Math.abs(drift) > this.CLOCK_DRIFT_THRESHOLD_S;
+  }
+
+  driftLabel(pi: PiSummary): string {
+    const drift = clockDriftSeconds(pi.pi_time, pi.last_seen);
+    if (drift === null) return '';
+    const m = Math.round(Math.abs(drift) / 60);
+    return m > 0 ? `${m}m` : `${Math.abs(drift)}s`;
   }
 
   /** Color for the reactor wedge / fleet status-grid cell — distinct from the generic
