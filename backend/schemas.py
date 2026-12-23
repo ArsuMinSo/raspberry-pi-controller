@@ -28,6 +28,7 @@ class PiSummary(BaseModel):
     mem_percent: float | None = None
     temp_c: float | None = None
     uptime_s: int | None = None
+    pi_time: str | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

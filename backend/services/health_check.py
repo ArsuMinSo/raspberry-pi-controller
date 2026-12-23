@@ -269,6 +269,7 @@ def health_job(db, entry, ssh: SSHSettings) -> None:
             pi.mem_percent = d.result.mem_percent
             pi.temp_c      = d.result.temp_c
             pi.uptime_s    = d.result.uptime_s
+            pi.pi_time     = d.result.pi_time
         else:
             pi.status = "unreachable"
             pi.cpu_1m = None
@@ -277,6 +278,7 @@ def health_job(db, entry, ssh: SSHSettings) -> None:
             pi.mem_percent = None
             pi.temp_c = None
             pi.uptime_s = None
+            pi.pi_time = None
 
     db.commit()
 

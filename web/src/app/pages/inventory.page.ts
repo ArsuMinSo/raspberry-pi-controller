@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -11,7 +11,7 @@ import { Observable, firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
 import { errorMessage } from '../core/errors';
-import { dateTime, pct, statusColor, temp, uptime } from '../core/format';
+import { actualTime, dateTime, pct, statusColor, temp, uptime } from '../core/format';
 import { ColumnMenuComponent } from '../core/column-menu.component';
 import { ActionQueued, FleetSummary, PiSummary } from '../core/models';
 import { comparePositions } from '../core/sort';
@@ -19,7 +19,7 @@ import { TableSort, compareDates, compareIps, compareStrings } from '../core/tab
 import { ColumnDef, TableColumns } from '../core/table-columns';
 
 type StatusFilter = 'all' | 'reachable' | 'unreachable';
-type SortColumn = 'position' | 'hostname' | 'ip' | 'mac' | 'status' | 'cpu' | 'ram' | 'temp' | 'pi' | 'uptime' | 'seen';
+type SortColumn = 'position' | 'hostname' | 'ip' | 'mac' | 'status' | 'cpu' | 'ram' | 'temp' | 'pi' | 'uptime' | 'seen' | 'piTime';
 type Col = SortColumn | 'tags';
 
 const COLUMNS: ColumnDef<Col>[] = [
@@ -35,6 +35,7 @@ const COLUMNS: ColumnDef<Col>[] = [
   { key: 'uptime', label: 'Uptime', defaultWidth: 100 },
   { key: 'tags', label: 'Tags', defaultWidth: 160 },
   { key: 'seen', label: 'Last seen', defaultWidth: 160 },
+  { key: 'piTime', label: 'Pi time', defaultWidth: 100 },
 ];
 
 /** Case-insensitive match on position, hostname, IP, MAC and tags. */
@@ -268,6 +269,12 @@ export function matchesSearch(pi: PiSummary, query: string): boolean {
                     <span class="resize-handle" (pointerdown)="cols.startResize('seen', $event)"></span>
                   </th>
                 }
+                @if (cols.isVisible('piTime')) {
+                  <th (click)="sort.sortBy('piTime')" class="sortable" [style.width.px]="cols.width('piTime')">
+                    Pi time{{ sort.indicator('piTime') }}
+                    <span class="resize-handle" (pointerdown)="cols.startResize('piTime', $event)"></span>
+                  </th>
+                }
               </tr>
             </thead>
             <tbody>
@@ -291,6 +298,7 @@ export function matchesSearch(pi: PiSummary, query: string): boolean {
                   @if (cols.isVisible('uptime')) { <td>{{ uptime(pi.uptime_s) }}</td> }
                   @if (cols.isVisible('tags')) { <td class="wrap">{{ pi.tags.join(', ') }}</td> }
                   @if (cols.isVisible('seen')) { <td>{{ dateTime(pi.last_seen) }}</td> }
+                  @if (cols.isVisible('piTime')) { <td>{{ actualTime(pi.pi_time, pi.last_seen, now()) }}</td> }
                 </tr>
               }
             </tbody>
@@ -321,6 +329,10 @@ export class InventoryPage {
   private readonly alerts = inject(AlertController);
 
   readonly canAct = this.auth.can('operator');
+
+  /** Ticks every second so the "Pi time" column keeps counting instead of freezing on the last health check. */
+  readonly now = signal(Date.now());
+  readonly actualTime = actualTime;
   // Deleting a Pi outright (not just rebooting/checking it) is admin-only, matching DELETE /pi/*.
   readonly canDelete = this.auth.can('admin');
   readonly statusColor = statusColor;
@@ -352,6 +364,7 @@ export class InventoryPage {
     pi: (a, b) => (a.pi_version ?? 0) - (b.pi_version ?? 0),
     uptime: (a, b) => (a.uptime_s ?? 0) - (b.uptime_s ?? 0),
     seen: (a, b) => compareDates(a.last_seen, b.last_seen),
+    piTime: (a, b) => compareStrings(a.pi_time, b.pi_time),
   }, 'position');
   readonly filterTags = signal<Set<string>>(new Set());
   readonly filterVersions = signal<Set<number>>(new Set());
@@ -396,6 +409,8 @@ export class InventoryPage {
     if (select) {
       this.selected.set(new Set(select.split(',').filter((p) => p.length > 0)));
     }
+    const tickId = setInterval(() => this.now.set(Date.now()), 1_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tickId));
   }
 
   toggleTag(tag: string): void {

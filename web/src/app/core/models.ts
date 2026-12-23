@@ -49,6 +49,7 @@ export interface PiSummary {
   mem_percent: number | null;
   temp_c: number | null;
   uptime_s: number | null;
+  pi_time: string | null;
 }
 
 export interface PiDetail {

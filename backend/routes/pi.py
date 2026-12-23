@@ -37,6 +37,7 @@ def _pi_to_summary(pi: Pi) -> PiSummary:
         mem_percent=pi.mem_percent,
         temp_c=pi.temp_c,
         uptime_s=pi.uptime_s,
+        pi_time=pi.pi_time,
     )
 
 
