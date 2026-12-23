@@ -49,25 +49,8 @@ export function uptime(seconds: number | null | undefined): string {
   return d > 0 ? `${d}d ${h}h` : h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
 
-/** The Pi's own clock, ticking live from its last health check (`pi_time`, "HH:MM:SS")
- * plus elapsed time since that check (`last_seen`) — not just a stale once-a-day reading. */
-export function actualTime(piTime: string | null | undefined, lastSeen: string | null | undefined, nowMs: number): string {
-  if (!piTime || !lastSeen) {
-    return '—';
-  }
-  const seenMs = new Date(lastSeen).getTime();
-  if (isNaN(seenMs)) {
-    return '—';
-  }
-  const [h, m, s] = piTime.split(':').map(Number);
-  if ([h, m, s].some((n) => isNaN(n))) {
-    return piTime;
-  }
-  const atCheckMs = (h * 3600 + m * 60 + s) * 1000;
-  const elapsedMs = Math.max(0, nowMs - seenMs);
-  const totalS = Math.floor((atCheckMs + elapsedMs) / 1000) % 86400;
-  const hh = Math.floor(totalS / 3600);
-  const mm = Math.floor((totalS % 3600) / 60);
-  const ss = totalS % 60;
-  return [hh, mm, ss].map((n) => n.toString().padStart(2, '0')).join(':');
+/** The Pi's own clock as of its last health check (`pi_time`, "HH:MM:SS") — a real reading
+ * from the Pi itself, not extrapolated, so it's exactly as fresh as the last check. */
+export function actualTime(piTime: string | null | undefined): string {
+  return piTime ?? '—';
 }

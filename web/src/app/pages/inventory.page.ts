@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import {
@@ -298,7 +298,7 @@ export function matchesSearch(pi: PiSummary, query: string): boolean {
                   @if (cols.isVisible('uptime')) { <td>{{ uptime(pi.uptime_s) }}</td> }
                   @if (cols.isVisible('tags')) { <td class="wrap">{{ pi.tags.join(', ') }}</td> }
                   @if (cols.isVisible('seen')) { <td>{{ dateTime(pi.last_seen) }}</td> }
-                  @if (cols.isVisible('piTime')) { <td>{{ actualTime(pi.pi_time, pi.last_seen, now()) }}</td> }
+                  @if (cols.isVisible('piTime')) { <td>{{ actualTime(pi.pi_time) }}</td> }
                 </tr>
               }
             </tbody>
@@ -330,8 +330,6 @@ export class InventoryPage {
 
   readonly canAct = this.auth.can('operator');
 
-  /** Ticks every second so the "Pi time" column keeps counting instead of freezing on the last health check. */
-  readonly now = signal(Date.now());
   readonly actualTime = actualTime;
   // Deleting a Pi outright (not just rebooting/checking it) is admin-only, matching DELETE /pi/*.
   readonly canDelete = this.auth.can('admin');
@@ -409,8 +407,6 @@ export class InventoryPage {
     if (select) {
       this.selected.set(new Set(select.split(',').filter((p) => p.length > 0)));
     }
-    const tickId = setInterval(() => this.now.set(Date.now()), 1_000);
-    inject(DestroyRef).onDestroy(() => clearInterval(tickId));
   }
 
   toggleTag(tag: string): void {
